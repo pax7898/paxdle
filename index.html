@@ -101,6 +101,18 @@ label{font-weight:700;font-size:.9rem}
 .ar.new{animation:reveal .6s cubic-bezier(.2,.8,.2,1)}
 .btn.give{display:block;width:100%;margin-top:1rem;background:var(--pink);color:#fff;border-color:var(--ink);box-shadow:4px 4px 0 var(--ink);padding:.85rem 1rem}
 .btn.give.armed{background:var(--ink);color:var(--bg);box-shadow:4px 4px 0 var(--pink)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1rem}
+.fc{background:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:5px 5px 0 var(--ink);padding:.6rem;cursor:pointer;display:flex;flex-direction:column;gap:.6rem;text-align:center}
+.fc:active{transform:translateY(2px)}
+.fc b{font:400 1rem/1.1 'Bowlby One',sans-serif}
+.fc img,.ph{width:100%;aspect-ratio:2/3;object-fit:cover;border:3px solid var(--ink);border-radius:6px;display:block}
+.ph{display:grid;place-items:center;border-style:dashed;background:rgba(17,17,17,.06);font:400 2.5rem 'Bowlby One',sans-serif}
+.mc{display:grid;grid-template-columns:1fr 1fr;gap:.9rem;padding:.7rem}
+.mc .pst img,.mc .pst .ph{width:100%;aspect-ratio:2/3;object-fit:cover;border:3px solid var(--ink);border-radius:6px;display:block}
+.mc .inf{display:flex;flex-direction:column;justify-content:space-between;gap:.6rem;min-width:0}
+.mc .tt{font-weight:700;overflow-wrap:anywhere;margin-top:.2rem}
+.mc .acts{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
+.mc .acts .btn{padding:.4rem .2rem;font-size:.8rem}
 </style>
 </head>
 <body>
@@ -261,15 +273,10 @@ async function puzzle(v, id, note = '', fresh = true) {
 }
 
 async function archive(v) {
-  const [{ data: ms }, { data: ss }] = await Promise.all([
-    sb.from('movies').select('id,num,status,created_at').in('status', ['active', 'closed']).order('id', { ascending: false }),
-    sb.from('solves').select('movie_id,user_id,points,profiles(name)').order('solved_at')]);
+  const { data: ms, error } = await sb.rpc('archive_list');
+  if (error) return v.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
   if (!ms?.length) return v.innerHTML = `<h2 class="pg">Archivio vuoto</h2><p class="muted">I film già giocati compariranno qui.</p>`;
-  v.innerHTML = `<h2 class="pg">Archivio</h2>` + ms.map(m => {
-    const who = (ss || []).filter(s => s.movie_id === m.id), mine = who.some(s => s.user_id === me.id);
-    return `<div class="card click" tabindex="0" data-id="${m.id}"><b>Film ${m.num} <span class="muted">· ${fmt(m.created_at)}</span></b> ${m.status === 'active' ? '(in corso)' : ''} ${mine ? '✓ sbloccato' : ''}
-      <div class="muted">${who.length ? 'Indovinato da: ' + who.map(s => `${esc(s.profiles?.name)} (${s.points})`).join(', ') : 'Nessuno l’ha indovinato'}</div></div>`;
-  }).join('');
+  v.innerHTML = `<h2 class="pg">Archivio</h2><div class="grid">${ms.map(m => `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}"><b>Film ${m.num}</b>${m.poster ? `<img src="${esc(m.poster)}" alt="Locandina del film ${m.num}" loading="lazy">` : '<div class="ph">?</div>'}</div>`).join('')}</div>`;
   v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
 }
 
@@ -375,9 +382,9 @@ async function filmList(h) {
   const cnt = k => ms.filter(m => k === 'all' || m.status === k).length;
   h.innerHTML = `<div class="chips">${F.map(([k, l]) => `<button class="chip ${afilter === k ? 'on' : ''}" data-k="${k}">${l} · ${cnt(k)}</button>`).join('')}</div>
     <input id="fq" placeholder="Filtra per titolo" aria-label="Filtra per titolo" autocomplete="off" value="${esc(afq)}"><div id="fl"></div>`;
-  const card = m => `<div class="card" style="display:flex;gap:.75rem">${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="" width="54" style="align-self:flex-start">` : ''}
-    <div style="flex:1;min-width:0"><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${ST[m.status]}</span><div>${esc(m.movie_answers?.title)}</div>${m.status === 'scheduled' && m.publish_at ? `<div class="muted">Esce il ${new Date(m.publish_at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' })}</div>` : ''}
-    <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem"><button class="btn ghost" data-e="${m.id}">Modifica</button>${['draft', 'active', 'closed'].filter(s => s !== m.status).map(s => `<button class="btn ghost" data-s="${s}" data-id="${m.id}">${{ draft: 'Bozza', active: 'Attiva', closed: 'Chiudi' }[s]}</button>`).join('')}<button class="btn ghost" data-d="${m.id}">Elimina</button></div></div></div>`;
+  const card = m => `<div class="card mc"><div class="pst">${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="Locandina di ${esc(m.movie_answers?.title)}">` : '<div class="ph">—</div>'}</div>
+    <div class="inf"><div><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${ST[m.status]}</span><div class="tt">${esc(m.movie_answers?.title)}</div>${m.status === 'scheduled' && m.publish_at ? `<div class="muted">Esce il ${new Date(m.publish_at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' })}</div>` : ''}</div>
+    <div class="acts"><button class="btn ghost" data-e="${m.id}">Modifica</button>${['draft', 'active', 'closed'].filter(s => s !== m.status).map(s => `<button class="btn ghost" data-s="${s}" data-id="${m.id}">${{ draft: 'Bozza', active: 'Attiva', closed: 'Chiudi' }[s]}</button>`).join('')}<button class="btn ghost" data-d="${m.id}">Elimina</button></div></div></div>`;
   const draw = () => {
     const fl = document.getElementById('fl'), q = afq.trim().toLowerCase();
     fl.innerHTML = ms.filter(m => (afilter === 'all' || m.status === afilter) && (m.movie_answers?.title || '').toLowerCase().includes(q)).map(card).join('') || '<p class="muted">Nessun film in questa vista.</p>';
