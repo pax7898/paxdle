@@ -69,7 +69,7 @@ label{font-weight:700;font-size:.9rem}
 .film .meta{color:var(--mute);font-size:.95rem;margin:0 0 .3rem}
 .toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:.7rem 1rem;border-radius:12px;font-weight:700;z-index:9;display:flex;gap:1rem;align-items:center;max-width:92vw}
 .toast button{background:none;border:0;color:var(--bg);font:700 1rem 'DM Sans',sans-serif;cursor:pointer;text-decoration:underline}
-@media(max-width:600px){nav{position:fixed;left:0;right:0;bottom:0;margin:0;padding:.5rem;background:var(--ink);justify-content:space-around;z-index:8}nav button{padding:.35rem .6rem;font-size:.85rem}nav .sp{display:none}main{padding-bottom:6rem}}
+@media(max-width:600px){nav{position:fixed;left:0;right:0;bottom:0;margin:0;padding:.5rem;background:var(--ink);justify-content:space-around;z-index:8}nav button{padding:.35rem .45rem;font-size:.78rem}nav .sp{display:none}main{padding-bottom:6rem}}
 @keyframes tear{from{opacity:0;transform:translateY(-14px) rotate(-3deg)}}
 .tk.new{animation:tear .45s ease-out}
 @keyframes fall{to{transform:translateY(105vh) rotate(720deg);opacity:0}}
@@ -77,6 +77,15 @@ label{font-weight:700;font-size:.9rem}
 .sug{display:flex;gap:.6rem;align-items:center;cursor:pointer;padding:.4rem;background:#fff;border-bottom:2px solid var(--ink)}
 .sug img{width:34px}
 .chip{font:700 .75rem 'DM Sans',sans-serif;border:2px solid var(--ink);border-radius:99px;padding:0 .5rem;background:#fff;color:var(--ink)}
+@keyframes reveal{from{opacity:0;transform:translateY(14px) scale(.98)}}
+.tk.st{animation:reveal .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*90ms)}
+.tk.new{transform:none;animation:reveal .6s cubic-bezier(.2,.8,.2,1);border-color:var(--blue);box-shadow:5px 5px 0 var(--blue)}
+.tk.lock{background:transparent;border-style:dashed;box-shadow:none;opacity:.65}
+.tk.lock .num{background:transparent}
+.res{padding:.8rem 1rem;border:3px solid var(--ink);border-radius:12px;font:400 1.3rem/1.2 'Bowlby One',sans-serif;text-align:center;animation:reveal .6s cubic-bezier(.2,.8,.2,1)}
+.res.win{background:var(--blue);color:#fff}.res.lose{background:var(--ink);color:var(--bg)}
+.card ol,.card ul{margin:0 0 .6rem;padding-left:1.2rem}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
@@ -143,12 +152,12 @@ function login(mode = 'in') {
 
 function render() {
   const t = (id, l) => `<button class="${tab === id ? 'on' : ''}" data-t="${id}">${l}</button>`;
-  app.innerHTML = marq() + `<nav>${t('play','Gioca')}${t('archive','Archivio')}${t('board','Classifica')}${me.role === 'admin' ? t('admin','Admin') : ''}<span class="sp"></span><button id="out">Esci</button></nav><div id="view"></div>`;
+  app.innerHTML = marq() + `<nav>${t('play','Gioca')}${t('archive','Archivio')}${t('board','Classifica')}${t('rules','Regole')}${me.role === 'admin' ? t('admin','Admin') : ''}<span class="sp"></span><button id="out">Esci</button></nav><div id="view"></div>`;
   app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; openId = null; render(); });
   document.getElementById('out').onclick = () => sb.auth.signOut();
   const v = document.getElementById('view');
   if (openId) return puzzle(v, openId);
-  ({ play, archive, board, admin })[tab](v);
+  ({ play, archive, board, rules, admin })[tab](v);
 }
 
 async function play(v) {
@@ -166,20 +175,28 @@ function filmCard(d, title, extra = '') {
     <div class="body">${cast ? `<p><b>Cast:</b> ${esc(cast)}</p>` : ''}${d.plot ? `<p>${esc(d.plot)}</p>` : ''}${extra}</div></div>`;
 }
 
-async function puzzle(v, id, note = '') {
+async function puzzle(v, id, note = '', fresh = true) {
   const { data: p, error } = await sb.rpc('get_puzzle', { p_movie_id: id });
   if (error) return v.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
   const dots = Array.from({ length: p.max_attempts }, (_, i) => `<i class="${p.attempts[i] ? (p.attempts[i].ok ? 'ok' : 'ko') : ''}"></i>`).join('');
-  const d = p.details;
-  v.innerHTML = `<h2 class="pg">${p.finished ? (p.solved ? 'Indovinato!' : 'Il film era…') : 'Che film è?'}</h2>
-  <div class="clap" role="img" aria-label="Tentativi usati: ${p.attempts.length} di ${p.max_attempts}"><div class="bars"></div><div class="cb"><span class="fn">Film ${p.num} · ${fmt(p.created)}</span><span class="ct">Ciak ${Math.min(p.attempts.length + (p.finished ? 0 : 1), p.max_attempts)} di ${p.max_attempts} ${dots}</span></div></div>
-  ${p.finished && p.title && !d ? `<h2>${esc(p.title)}</h2>` : ''}
-  ${p.solved ? `<div class="msg good">+${p.points} punti</div>` : ''}
-  ${p.clues.map((c, i) => `<div class="tk c${i % 3} ${!p.finished && i === p.clues.length - 1 ? 'new' : ''}"><div class="num"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${esc(c)}</div></div>`).join('')}
-  ${p.attempts.filter(a => !a.ok).map(a => `<div class="muted">✗ ${esc(a.guess)}</div>`).join('')}
-  ${note}
-  ${!p.finished && p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}
-  ${d ? `<div class="card" style="margin-top:1.5rem">${filmCard(d, p.title, d.notes ? `<p class="muted">${esc(d.notes)}</p>` : '')}</div>` : ''}`;
+  const clap = `<div class="clap" role="img" aria-label="Tentativi usati: ${p.attempts.length} di ${p.max_attempts}"><div class="bars"></div><div class="cb"><span class="fn">Film ${p.num} · ${fmt(p.created)}</span><span class="ct">Ciak ${Math.min(p.attempts.length + (p.finished ? 0 : 1), p.max_attempts)} di ${p.max_attempts} ${dots}</span></div></div>`;
+  if (p.finished) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const d = p.details || {};
+    v.innerHTML = `<div class="res ${p.solved ? 'win' : 'lose'}">${p.solved ? `Indovinato! +${p.points} punti` : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
+      <div class="card" style="margin-top:1rem">${filmCard(d, p.title, d.notes ? `<p class="muted">${esc(d.notes)}</p>` : '')}</div>
+      <h2 style="margin:1.5rem 0 .6rem">Il tuo percorso</h2>${clap}
+      ${p.clues.map((c, i) => ticket(c, i, '')).join('')}
+      ${p.attempts.map(a => `<div class="muted">${a.ok ? '✓' : '✗'} ${esc(a.guess)}</div>`).join('')}`;
+    return;
+  }
+  const locked = Math.max(0, Math.min(p.total, p.max_attempts) - p.clues.length);
+  v.innerHTML = `<h2 class="pg">Che film è?</h2>${clap}
+    ${p.clues.map((c, i) => ticket(c, i, fresh ? 'st' : i === p.clues.length - 1 ? 'new' : '')).join('')}
+    ${Array.from({ length: locked }, (_, i) => `<div class="tk lock"><div class="num"><span>Indizio</span><b>${p.clues.length + i + 1}</b></div><div class="tx">${LOCK} Si sblocca al prossimo errore</div></div>`).join('')}
+    ${p.attempts.filter(a => !a.ok).map(a => `<div class="muted">✗ ${esc(a.guess)}</div>`).join('')}
+    ${note}
+    ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}`;
   const send = document.getElementById('send'), g = document.getElementById('g'), sg = document.getElementById('sg');
   if (send) {
     let picked = null, timer;
@@ -197,7 +214,7 @@ async function puzzle(v, id, note = '') {
       const t = g.value.trim(); if (!t) return;
       send.disabled = true; send.textContent = 'Verifico…';
       const { data: r, error: e } = await sb.rpc('submit_guess', { p_movie_id: id, p_guess: t, p_tmdb_id: picked });
-      await puzzle(v, id, e ? `<div class="msg bad">${esc(e.message)}</div>` : r.correct ? '' : `<div class="msg bad">Non è questo. Ecco un nuovo indizio.</div>`);
+      await puzzle(v, id, e ? `<div class="msg bad">${esc(e.message)}</div>` : r.correct ? '' : `<div class="msg bad">Non è questo. Ecco un nuovo indizio.</div>`, false);
       if (r?.correct) { confetti(); toast(`Indovinato! +${r.points} punti`); }
     };
     send.onclick = go; g.onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -258,6 +275,28 @@ async function newFilm(v, done) {
   $('s').onclick = search; $('q').onkeydown = e => { if (e.key === 'Enter') search(); };
 }
 
+
+const LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M17 9V7a5 5 0 0 0-10 0v2H5v12h14V9h-2zM9 7a3 3 0 0 1 6 0v2H9V7z"/></svg>';
+const ticket = (c, i, cls) => `<div class="tk c${i % 3} ${cls}" style="--i:${i}"><div class="num"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${esc(c)}</div></div>`;
+
+function rules(v) {
+  const pts = [0, 1, 2, 3, 4].map(n => Math.max(100 - 20 * n, 20));
+  v.innerHTML = `<h2 class="pg">Regolamento</h2>
+  <div class="card"><h2>Come si gioca</h2><ol>
+    <li>Ogni quiz è un film che Pasquale ha visto nei giorni scorsi: devi indovinarlo.</li>
+    <li>All'inizio vedi un solo indizio, il più vago.</li>
+    <li>Ogni risposta sbagliata sblocca un indizio più chiaro.</li>
+    <li>I tentativi sono limitati (di solito 5) e li conta il ciak in alto.</li>
+    <li>Quando indovini, o finisci i tentativi, si apre la scheda del film.</li></ol></div>
+  <div class="card"><h2>Punti</h2><p>Meno indizi ti servono, più punti prendi.</p>
+    ${pts.map((p, i) => `<div class="lb"><span>${i + 1}° tentativo</span><b class="pill">${p}</b></div>`).join('')}
+    <p class="muted">Dal 6° tentativo in poi: ${pts[4]} punti. Ogni film si può indovinare una sola volta.</p></div>
+  <div class="card"><h2>Consigli</h2><ul>
+    <li>Mentre scrivi compaiono dei suggerimenti: scegli il film dalla lista e il modo in cui è scritto il titolo non conta.</li>
+    <li>Se scrivi a mano, vale il titolo italiano, quello originale o uno alternativo.</li>
+    <li>Un tentativo sbagliato conta sempre, anche se ripeti la stessa risposta.</li></ul></div>
+  <div class="card"><h2>Classifica</h2><p>Somma i punti di tutti i film indovinati. Quando un quiz viene chiuso non si può più giocare, ma la soluzione e la scheda diventano visibili.</p></div>`;
+}
 
 const ST = { draft: 'Bozza', scheduled: 'Programmato', active: 'In corso', closed: 'Chiuso' }, hidden = new Set();
 let atab = 'film', editId = null;
