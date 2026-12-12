@@ -162,9 +162,17 @@ function render() {
 
 async function play(v) {
   await sb.rpc('activate_due');
-  const { data } = await sb.from('movies').select('id').eq('status', 'active').order('id', { ascending: false }).limit(1);
-  if (!data?.length) return v.innerHTML = `<h2 class="pg">Nessun quiz attivo</h2><p class="muted">Torna presto: il prossimo film è in arrivo.</p>`;
-  puzzle(v, data[0].id);
+  const [{ data: ms }, { data: at }, { data: sv }] = await Promise.all([
+    sb.from('movies').select('id,num,created_at,max_attempts').eq('status', 'active').order('num', { ascending: false }),
+    sb.from('attempts').select('movie_id').eq('user_id', me.id),
+    sb.from('solves').select('movie_id,points').eq('user_id', me.id)]);
+  if (!ms?.length) return v.innerHTML = `<h2 class="pg">Nessun quiz attivo</h2><p class="muted">Torna presto: il prossimo film è in arrivo.</p>`;
+  const state = m => {
+    const s = (sv || []).find(x => x.movie_id === m.id), n = (at || []).filter(x => x.movie_id === m.id).length;
+    return s ? ['Indovinato', `+${s.points} punti`] : n >= m.max_attempts ? ['Finito', 'Soluzione disponibile'] : n ? ['In corso', `${n} di ${m.max_attempts} tentativi usati`] : ['Da giocare', `${m.max_attempts} tentativi a disposizione`];
+  };
+  v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p>` + ms.map(m => { const [s, d] = state(m); return `<div class="card click" tabindex="0" data-id="${m.id}"><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${s}</span><div class="muted">${d}</div></div>`; }).join('');
+  v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
 }
 
 function filmCard(d, title, extra = '') {
@@ -180,24 +188,27 @@ async function puzzle(v, id, note = '', fresh = true) {
   if (error) return v.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
   const dots = Array.from({ length: p.max_attempts }, (_, i) => `<i class="${p.attempts[i] ? (p.attempts[i].ok ? 'ok' : 'ko') : ''}"></i>`).join('');
   const n = Math.min(p.total, p.max_attempts);
+  const wire = () => { const b = v.querySelector('#back'); if (b) b.onclick = () => { openId = null; render(); }; };
   const clap = `<div class="clap" role="img" aria-label="Tentativi usati: ${p.attempts.length} di ${p.max_attempts}"><div class="bars"></div><div class="cb"><span class="fn">Film ${p.num} · ${fmt(p.created)}</span><span class="ct">Ciak ${Math.min(p.attempts.length + (p.finished ? 0 : 1), p.max_attempts)} di ${p.max_attempts} ${dots}</span></div></div>`;
   if (p.finished) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const d = p.details || {};
-    v.innerHTML = `<div class="res ${p.solved ? 'win' : 'lose'}">${p.solved ? `Indovinato! +${p.points} punti` : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
+    v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><div class="res ${p.solved ? 'win' : 'lose'}">${p.solved ? `Indovinato! +${p.points} punti` : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
       <div class="card" style="margin-top:1rem">${filmCard(d, p.title, d.notes ? `<p class="muted">${esc(d.notes)}</p>` : '')}</div>
       <h2 style="margin:1.5rem 0 .6rem">Il tuo percorso</h2>${clap}
       ${p.clues.map((c, i) => ticket(c, i, '', n)).join('')}
       ${p.attempts.map(a => `<div class="muted">${a.ok ? '✓' : '✗'} ${esc(a.guess)}</div>`).join('')}`;
+    wire();
     return;
   }
   const locked = Math.max(0, Math.min(p.total, p.max_attempts) - p.clues.length);
-  v.innerHTML = `<h2 class="pg">Che film è?</h2>${clap}
+  v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><h2 class="pg">Che film è?</h2>${clap}
     ${p.clues.map((c, i) => ticket(c, i, fresh ? 'st' : i === p.clues.length - 1 ? 'new' : '', n)).join('')}
     ${Array.from({ length: locked }, (_, i) => `<div class="tk lock"><div class="num"><span>Indizio</span><b>${p.clues.length + i + 1}</b></div><div class="tx">${LOCK} Si sblocca al prossimo errore</div></div>`).join('')}
     ${p.attempts.filter(a => !a.ok).map(a => `<div class="muted">✗ ${esc(a.guess)}</div>`).join('')}
     ${note}
     ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}`;
+  wire();
   const send = document.getElementById('send'), g = document.getElementById('g'), sg = document.getElementById('sg');
   if (send) {
     let picked = null, timer;
@@ -244,17 +255,19 @@ async function board(v) {
 async function newFilm(v, done) {
   v.innerHTML = `
   <h2 style="margin-top:2rem">Nuovo film</h2>
-  <label for="q">Cerca il film su TMDB</label>
+  <label for="q">Cerca il film su TMDB (scrivi almeno 3 lettere)</label>
   <div class="row"><input id="q" placeholder="Titolo, anche parziale"><button class="btn" id="s">Cerca</button></div>
   <div id="res" style="margin-top:.75rem"></div><div id="form"></div>`;
   const $ = id => document.getElementById(id), note = t => `<div class="msg bad">${esc(t)}</div>`;
+  let seq = 0, tm;
   const search = async () => {
-    const q = $('q').value.trim(); if (!q) return;
+    const q = $('q').value.trim(); if (!q) return; const my = ++seq;
     $('res').innerHTML = '<p class="muted">Ricerca in corso…</p>'; $('form').innerHTML = '';
     const { data, error } = await sb.rpc('tmdb_search', { p_query: q });
+    if (my !== seq) return;
     if (error) return $('res').innerHTML = note(error.message);
-    $('res').innerHTML = data.length ? data.map(f => `<div class="card click" tabindex="0" data-f="${f.id}" style="display:flex;gap:.75rem;align-items:center">${f.poster ? `<img src="${esc(f.poster)}" alt="" width="46">` : ''}<div><b>${esc(f.title)}</b> ${f.year ? `(${esc(f.year)})` : ''}<div class="muted">${esc(f.original_title)}</div></div></div>`).join('') : '<p class="muted">Nessun risultato.</p>';
-    $('res').querySelectorAll('[data-f]').forEach(c => { c.onclick = () => pick(+c.dataset.f); c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
+    $('res').innerHTML = data.length ? data.map(f => `<div class="card click" tabindex="0" data-f="${f.id}" data-t="${esc(f.title)}" style="display:flex;gap:.75rem;align-items:center">${f.poster ? `<img src="${esc(f.poster)}" alt="" width="46">` : ''}<div><b>${esc(f.title)}</b> ${f.year ? `(${esc(f.year)})` : ''}<div class="muted">${esc(f.original_title)}</div></div></div>`).join('') : '<p class="muted">Nessun risultato.</p>';
+    $('res').querySelectorAll('[data-f]').forEach(c => { c.onclick = () => { seq++; $('q').value = c.dataset.t; $('res').innerHTML = ''; pick(+c.dataset.f); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
   };
   const pick = async id => {
     $('form').innerHTML = '<p class="muted">Carico la scheda…</p>';
@@ -262,18 +275,19 @@ async function newFilm(v, done) {
     if (error) return $('form').innerHTML = note(error.message);
     $('form').innerHTML = `<div class="card">${filmCard(d, d.title, `<p class="muted"><b>Titoli accettati:</b> ${d.aliases.map(a => esc(a)).join(' · ')}</p>`)}</div>
       <label for="cl">Indizi, uno per riga, dal più vago al più chiaro</label><textarea id="cl"></textarea>
-      <label for="mx">Tentativi massimi</label><input id="mx" type="number" value="5" min="1" max="10">
+      <label for="mx">Tentativi massimi</label><input id="mx" type="number" value="10" min="1" max="10">
       <label for="no">Note tue (visibili a chi indovina)</label><textarea id="no"></textarea>
       <button class="btn" id="save">Salva come bozza</button><div id="m"></div>`;
     $('save').onclick = async () => {
       const clues = $('cl').value.split('\n').map(s => s.trim()).filter(Boolean);
       if (!clues.length) return $('m').innerHTML = note('Serve almeno un indizio.');
       $('save').disabled = true;
-      const { error: e } = await sb.rpc('create_movie', { p_tmdb_id: id, p_clues: clues, p_max: +$('mx').value || 5, p_notes: $('no').value });
+      const { error: e } = await sb.rpc('create_movie', { p_tmdb_id: id, p_clues: clues, p_max: +$('mx').value || 10, p_notes: $('no').value });
       if (e) { $('m').innerHTML = note(e.message); $('save').disabled = false; } else done();
     };
   };
   $('s').onclick = search; $('q').onkeydown = e => { if (e.key === 'Enter') search(); };
+  $('q').oninput = () => { clearTimeout(tm); if ($('q').value.trim().length < 3) { seq++; $('res').innerHTML = ''; return; } tm = setTimeout(search, 450); };
 }
 
 
@@ -289,7 +303,7 @@ function rules(v) {
     <li>Ogni quiz è un film che Pasquale ha visto nei giorni scorsi: devi indovinarlo.</li>
     <li>All'inizio vedi un solo indizio, il più vago.</li>
     <li>Ogni risposta sbagliata sblocca un indizio più chiaro.</li>
-    <li>I tentativi sono limitati (di solito 5) e li conta il ciak in alto.</li>
+    <li>I tentativi sono limitati (di solito 10) e li conta il ciak in alto.</li>
     <li>Quando indovini, o finisci i tentativi, si apre la scheda del film.</li></ol></div>
   <div class="card"><h2>Punti</h2><p>Meno indizi ti servono, più punti prendi.</p>
     ${pts.map((p, i) => `<div class="lb"><span>${i + 1}° tentativo</span><b class="pill">${p}</b></div>`).join('')}
@@ -364,7 +378,7 @@ async function editor(h, id) {
       const { error } = await sb.from('movie_clues').insert(cs.map((content, i) => ({ movie_id: id, position: i + 1, content })));
       if (error) return toast(error.message);
       await sb.from('movie_details').update({ notes: $('no').value.trim() || null }).eq('movie_id', id);
-      const up = { max_attempts: +$('mx').value || 5 }, pa = $('pa').value;
+      const up = { max_attempts: +$('mx').value || 10 }, pa = $('pa').value;
       if (pa) { up.publish_at = new Date(pa).toISOString(); if (m.status !== 'active' && m.status !== 'closed') up.status = 'scheduled'; }
       else if (m.status === 'scheduled') { up.publish_at = null; up.status = 'draft'; }
       await sb.from('movies').update(up).eq('id', id); toast('Salvato'); editId = null; reload();
