@@ -77,7 +77,12 @@ const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me = null, tab = 'play', openId = null;
 
-sb.auth.onAuthStateChange(() => boot());
+let lastUid;
+sb.auth.onAuthStateChange((_event, session) => {
+  const uid = session?.user?.id ?? null;
+  if (uid === lastUid) return; // ignora i rinnovi del token e i rientri nella scheda: non devono ridisegnare la pagina
+  lastUid = uid; boot();
+});
 
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
