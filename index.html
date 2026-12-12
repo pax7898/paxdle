@@ -60,16 +60,13 @@ label{font-weight:700;font-size:.9rem}
 .pill{background:var(--bg);border:2px solid var(--ink);border-radius:99px;padding:0 .7rem}
 .attr{max-width:640px;margin:0 auto;padding:0 1rem 2rem;font-size:.8rem;color:var(--mute)}
 .poster{width:100%;max-width:220px;border-radius:6px;border:3px solid var(--ink);float:right;margin:0 0 .5rem 1rem}
-.film{display:grid;grid-template-columns:112px 1fr;gap:.2rem 1rem;align-items:start}
-.film.nop{grid-template-columns:1fr}
-.film .poster{grid-column:1;grid-row:1;width:112px;max-width:none;float:none;margin:0;display:block}
-.film .head{grid-column:2;grid-row:1;min-width:0}
-.film.nop .head{grid-column:1}
-.film .body{grid-column:1 / -1;margin-top:.6rem}
-.film h2{font-size:1.25rem;margin:0 0 .4rem;overflow-wrap:anywhere}
-.film p{margin:0 0 .6rem}
-.film .meta{color:var(--mute);font-size:.9rem;margin:0 0 .3rem}
-@media (min-width:520px){.film{grid-template-columns:150px 1fr}.film .poster{width:150px}}
+.film{display:flex;flex-direction:column;align-items:center}
+.film .poster{width:min(70%,260px);max-width:none;float:none;margin:0 0 1rem;display:block}
+.film .head{width:100%;text-align:center}
+.film .body{width:100%;margin-top:.4rem}
+.film h2{font-size:1.5rem;margin:0 0 .5rem;overflow-wrap:anywhere}
+.film p{margin:0 0 .7rem}
+.film .meta{color:var(--mute);font-size:.95rem;margin:0 0 .3rem}
 </style>
 </head>
 <body>
