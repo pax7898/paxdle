@@ -166,14 +166,15 @@ function render() {
 
 async function play(v) {
   await sb.rpc('activate_due');
-  const [{ data: ms }, { data: at }, { data: sv }] = await Promise.all([
+  const [{ data: ms }, { data: at }, { data: sv }, { data: gv }] = await Promise.all([
     sb.from('movies').select('id,num,created_at,max_attempts').eq('status', 'active').order('num', { ascending: false }),
     sb.from('attempts').select('movie_id').eq('user_id', me.id),
-    sb.from('solves').select('movie_id,points').eq('user_id', me.id)]);
+    sb.from('solves').select('movie_id,points').eq('user_id', me.id),
+    sb.from('giveups').select('movie_id').eq('user_id', me.id)]);
   if (!ms?.length) return v.innerHTML = `<h2 class="pg">Nessun quiz attivo</h2><p class="muted">Torna presto: il prossimo film è in arrivo.</p>`;
   const state = m => {
     const s = (sv || []).find(x => x.movie_id === m.id), n = (at || []).filter(x => x.movie_id === m.id).length;
-    return s ? ['Indovinato', `+${s.points} punti`] : n >= m.max_attempts ? ['Finito', 'Soluzione disponibile'] : n ? ['In corso', `${n} di ${m.max_attempts} tentativi usati`] : ['Da giocare', `${m.max_attempts} tentativi a disposizione`];
+    return s ? ['Indovinato', `+${s.points} punti`] : n >= m.max_attempts || (gv || []).some(x => x.movie_id === m.id) ? ['Finito', 'Soluzione disponibile'] : n ? ['In corso', `${n} di ${m.max_attempts} tentativi usati`] : ['Da giocare', `${m.max_attempts} tentativi a disposizione`];
   };
   v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p>` + ms.map(m => { const [s, d] = state(m); return `<div class="card click" tabindex="0" data-id="${m.id}"><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${s}</span><div class="muted">${d}</div></div>`; }).join('');
   v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
@@ -197,7 +198,7 @@ async function puzzle(v, id, note = '', fresh = true) {
   if (p.finished) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const d = p.details || {};
-    v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><div class="res ${p.solved ? 'win' : 'lose'}">${p.solved ? `Indovinato! +${p.points} punti` : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
+    v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><div class="res ${p.solved ? 'win' : 'lose'}">${p.solved ? `Indovinato! +${p.points} punti` : p.gave_up ? 'Ti sei arreso: ecco la soluzione' : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
       <div class="card" style="margin-top:1rem">${filmCard(d, p.title, d.notes ? `<p class="muted">${esc(d.notes)}</p>` : '')}</div>
       <h2 style="margin:1.5rem 0 .6rem">Il tuo percorso</h2>${clap}
       ${p.clues.map((c, i) => ticket(c, i, '', n)).join('')}
@@ -211,8 +212,19 @@ async function puzzle(v, id, note = '', fresh = true) {
     ${Array.from({ length: locked }, (_, i) => `<div class="tk lock"><div class="num"><span>Indizio</span><b>${p.clues.length + i + 1}</b></div><div class="tx">${LOCK} Si sblocca al prossimo errore</div></div>`).join('')}
     ${p.attempts.filter(a => !a.ok).map(a => `<div class="muted">✗ ${esc(a.guess)}</div>`).join('')}
     ${note}
-    ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}`;
+    ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}
+    ${p.status === 'active' && p.attempts.length >= 5 ? `<button class="btn ghost" id="giveup" style="margin-top:1rem">Mi arrendo: mostrami la soluzione</button>` : ''}`;
   wire();
+  const gu = document.getElementById('giveup');
+  if (gu) {
+    let armed = false;
+    gu.onclick = async () => {
+      if (!armed) { armed = true; gu.textContent = 'Conferma: nessun punto per questo film'; setTimeout(() => { armed = false; gu.textContent = 'Mi arrendo: mostrami la soluzione'; }, 4000); return; }
+      const { error: e } = await sb.rpc('give_up', { p_movie_id: id });
+      if (e) return toast(e.message);
+      puzzle(v, id, '', false);
+    };
+  }
   const send = document.getElementById('send'), g = document.getElementById('g'), sg = document.getElementById('sg');
   if (send) {
     let picked = null, timer;
@@ -308,7 +320,8 @@ function rules(v) {
     <li>All'inizio vedi un solo indizio, il più vago.</li>
     <li>Ogni risposta sbagliata sblocca un indizio più chiaro.</li>
     <li>I tentativi sono limitati (di solito 10) e li conta il ciak in alto.</li>
-    <li>Quando indovini, o finisci i tentativi, si apre la scheda del film.</li></ol></div>
+    <li>Dopo 5 tentativi sbagliati puoi arrenderti: vedi subito la soluzione, ma quel film non ti dà punti.</li>
+    <li>Quando indovini, finisci i tentativi o ti arrendi, si apre la scheda del film.</li></ol></div>
   <div class="card"><h2>Punti</h2><p>Meno indizi ti servono, più punti prendi.</p>
     ${pts.map((p, i) => `<div class="lb"><span>${i + 1}° tentativo</span><b class="pill">${p}</b></div>`).join('')}
     <p class="muted">Dal 6° tentativo in poi: ${pts[4]} punti. Ogni film si può indovinare una sola volta.</p></div>
