@@ -58,17 +58,19 @@ label{font-weight:700;font-size:.9rem}
 .lb{display:flex;justify-content:space-between;align-items:center;padding:.5rem 0;border-bottom:2px solid var(--ink)}
 .lb:last-child{border:0}
 .pill{background:var(--bg);border:2px solid var(--ink);border-radius:99px;padding:0 .7rem}
+.attr{max-width:640px;margin:0 auto;padding:0 1rem 2rem;font-size:.8rem;color:var(--mute)}
 .poster{width:100%;max-width:220px;border-radius:6px;border:3px solid var(--ink);float:right;margin:0 0 .5rem 1rem}
 </style>
 </head>
 <body>
 <div class="strip"></div>
 <main id="app"></main>
+<p class="attr">Questo prodotto usa le API di TMDB ma non è approvato né certificato da TMDB. <a href="https://www.themoviedb.org">themoviedb.org</a></p>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
 <script>
 // Inserisci i valori del tuo progetto Supabase: Project URL e chiave pubblica (publishable, inizia con sb_publishable_)
-const SUPABASE_URL = 'https://TUO-PROGETTO.supabase.co';
-const SUPABASE_KEY = 'TUA-CHIAVE-PUBLISHABLE';
+const SUPABASE_URL = 'hhttps://nvvawytamsvzmmpgvyiz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_ggLEwmwyDRa5SPMkrYrxIQ_XDL_trgk';
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');
@@ -140,7 +142,7 @@ async function puzzle(v, id, note = '') {
   ${note}
   ${!p.finished && p.status === 'active' ? `<div class="row" style="margin-top:1rem"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film"><button class="btn" id="send">Prova</button></div>` : ''}
   ${d ? `<div class="card" style="margin-top:1.5rem"><h2>Scheda del film</h2>${d.poster_url ? `<img class="poster" src="${esc(d.poster_url)}" alt="">` : ''}
-    <p>${[d.year, d.director].filter(Boolean).map(esc).join(' · ')}</p>${d.cast_list ? `<p><b>Cast:</b> ${esc(d.cast_list)}</p>` : ''}${d.plot ? `<p>${esc(d.plot)}</p>` : ''}${d.notes ? `<p class="muted">${esc(d.notes)}</p>` : ''}</div>` : ''}`;
+    <p>${[d.year, d.runtime ? d.runtime + ' min' : '', d.genres, d.director].filter(Boolean).map(esc).join(' · ')}</p>${d.cast_list ? `<p><b>Cast:</b> ${esc(d.cast_list)}</p>` : ''}${d.plot ? `<p>${esc(d.plot)}</p>` : ''}${d.notes ? `<p class="muted">${esc(d.notes)}</p>` : ''}</div>` : ''}`;
   const send = document.getElementById('send');
   if (send) {
     const go = async () => {
@@ -173,32 +175,46 @@ async function board(v) {
 }
 
 async function admin(v) {
-  const { data: ms } = await sb.from('movies').select('id,status,max_attempts,movie_answers(title)').order('id', { ascending: false });
+  const { data: ms } = await sb.from('movies').select('id,status,movie_answers(title)').order('id', { ascending: false });
   v.innerHTML = `<h2 class="pg">Admin</h2>` + (ms || []).map(m => `<div class="card"><b>#${m.id} ${esc(m.movie_answers?.title)}</b> <span class="muted">${m.status}</span><br>
     ${['draft','active','closed'].filter(s => s !== m.status).map(s => `<button class="btn ghost" data-s="${s}" data-id="${m.id}">${{draft:'Bozza',active:'Attiva',closed:'Chiudi'}[s]}</button>`).join(' ')}</div>`).join('') + `
   <h2 style="margin-top:2rem">Nuovo film</h2>
-  <label>Titolo</label><input id="t">
-  <label>Titoli alternativi (separati da virgola)</label><input id="al">
-  <label>Tentativi massimi</label><input id="mx" type="number" value="5" min="1" max="10">
-  <label>Indizi, uno per riga, dal più vago al più chiaro</label><textarea id="cl"></textarea>
-  <label>Anno</label><input id="yr" type="number"><label>Regista</label><input id="di"><label>Cast</label><input id="ca">
-  <label>Trama</label><textarea id="pl"></textarea><label>URL locandina</label><input id="po"><label>Note tue</label><textarea id="no"></textarea>
-  <button class="btn" id="save">Salva come bozza</button><div id="m"></div>`;
+  <label for="q">Cerca il film su TMDB</label>
+  <div class="row"><input id="q" placeholder="Titolo, anche parziale"><button class="btn" id="s">Cerca</button></div>
+  <div id="res" style="margin-top:.75rem"></div><div id="form"></div>`;
+  const $ = id => document.getElementById(id), note = t => `<div class="msg bad">${esc(t)}</div>`;
   v.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { await sb.from('movies').update({ status: b.dataset.s }).eq('id', b.dataset.id); admin(v); });
-  document.getElementById('save').onclick = async () => {
-    const g = id => document.getElementById(id).value.trim(), out = document.getElementById('m');
-    const clues = g('cl').split('\n').map(s => s.trim()).filter(Boolean);
-    if (!g('t') || !clues.length) return out.innerHTML = `<div class="msg bad">Servono almeno il titolo e un indizio.</div>`;
-    const { data: m, error } = await sb.from('movies').insert({ max_attempts: +g('mx') || 5 }).select('id').single();
-    if (error) return out.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
-    const r = await Promise.all([
-      sb.from('movie_answers').insert({ movie_id: m.id, title: g('t'), aliases: g('al').split(',').map(s => s.trim()).filter(Boolean) }),
-      sb.from('movie_clues').insert(clues.map((content, i) => ({ movie_id: m.id, position: i + 1, content }))),
-      sb.from('movie_details').insert({ movie_id: m.id, year: +g('yr') || null, director: g('di'), cast_list: g('ca'), plot: g('pl'), poster_url: g('po'), notes: g('no') })]);
-    const err = r.find(x => x.error);
-    err ? out.innerHTML = `<div class="msg bad">${esc(err.error.message)}</div>` : admin(v);
+  const search = async () => {
+    const q = $('q').value.trim(); if (!q) return;
+    $('res').innerHTML = '<p class="muted">Ricerca in corso…</p>'; $('form').innerHTML = '';
+    const { data, error } = await sb.rpc('tmdb_search', { p_query: q });
+    if (error) return $('res').innerHTML = note(error.message);
+    $('res').innerHTML = data.length ? data.map(f => `<div class="card click" tabindex="0" data-f="${f.id}" style="display:flex;gap:.75rem;align-items:center">${f.poster ? `<img src="${esc(f.poster)}" alt="" width="46">` : ''}<div><b>${esc(f.title)}</b> ${f.year ? `(${esc(f.year)})` : ''}<div class="muted">${esc(f.original_title)}</div></div></div>`).join('') : '<p class="muted">Nessun risultato.</p>';
+    $('res').querySelectorAll('[data-f]').forEach(c => { c.onclick = () => pick(+c.dataset.f); c.onkeydown = e => e.key === 'Enter' && c.click(); });
   };
+  const pick = async id => {
+    $('form').innerHTML = '<p class="muted">Carico la scheda…</p>';
+    const { data: d, error } = await sb.rpc('tmdb_preview', { p_id: id });
+    if (error) return $('form').innerHTML = note(error.message);
+    $('form').innerHTML = `<div class="card">${d.poster_url ? `<img class="poster" src="${esc(d.poster_url)}" alt="">` : ''}<h2>${esc(d.title)}</h2>
+      <p>${[d.year, d.runtime ? d.runtime + ' min' : '', d.genres, d.director].filter(Boolean).map(esc).join(' · ')}</p>
+      <p><b>Cast:</b> ${esc(d.cast)}</p><p>${esc(d.plot)}</p>
+      <p class="muted"><b>Titoli accettati:</b> ${d.aliases.map(a => esc(a)).join(' · ')}</p></div>
+      <label for="cl">Indizi, uno per riga, dal più vago al più chiaro</label><textarea id="cl"></textarea>
+      <label for="mx">Tentativi massimi</label><input id="mx" type="number" value="5" min="1" max="10">
+      <label for="no">Note tue (visibili a chi indovina)</label><textarea id="no"></textarea>
+      <button class="btn" id="save">Salva come bozza</button><div id="m"></div>`;
+    $('save').onclick = async () => {
+      const clues = $('cl').value.split('\n').map(s => s.trim()).filter(Boolean);
+      if (!clues.length) return $('m').innerHTML = note('Serve almeno un indizio.');
+      $('save').disabled = true;
+      const { error: e } = await sb.rpc('create_movie', { p_tmdb_id: id, p_clues: clues, p_max: +$('mx').value || 5, p_notes: $('no').value });
+      if (e) { $('m').innerHTML = note(e.message); $('save').disabled = false; } else admin(v);
+    };
+  };
+  $('s').onclick = search; $('q').onkeydown = e => e.key === 'Enter' && search();
 }
+
 </script>
 </body>
 </html>
