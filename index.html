@@ -113,6 +113,14 @@ label{font-weight:700;font-size:.9rem}
 .mc .tt{font-weight:700;overflow-wrap:anywhere;margin-top:.2rem}
 .mc .acts{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
 .mc .acts .btn{padding:.4rem .2rem;font-size:.8rem}
+.grid{grid-template-columns:repeat(3,1fr);gap:.7rem}
+.fc{padding:.45rem;gap:.4rem;box-shadow:4px 4px 0 var(--ink);border-radius:10px;min-width:0}
+.fc b{font-size:.8rem}
+.fc img,.fc .ph{border-width:2px}
+.fc .ph{font-size:1.8rem}
+.fc .sm{font-size:.72rem}
+.fc .chip{align-self:center;font-size:.7rem;padding:.1rem .4rem;text-align:center;white-space:normal}
+.chip.s-ok{background:var(--ok);color:#fff}.chip.s-go{background:var(--blue);color:#fff}.chip.s-end{background:var(--ink);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -189,17 +197,23 @@ function render() {
 
 async function play(v) {
   await sb.rpc('activate_due');
-  const [{ data: ms }, { data: at }, { data: sv }, { data: gv }] = await Promise.all([
+  const [{ data: ms }, { data: at }, { data: sv }, { data: gv }, { data: ar }] = await Promise.all([
     sb.from('movies').select('id,num,created_at,max_attempts').eq('status', 'active').order('num', { ascending: false }),
     sb.from('attempts').select('movie_id').eq('user_id', me.id),
     sb.from('solves').select('movie_id,points').eq('user_id', me.id),
-    sb.from('giveups').select('movie_id').eq('user_id', me.id)]);
+    sb.from('giveups').select('movie_id').eq('user_id', me.id),
+    sb.rpc('archive_list')]);
   if (!ms?.length) return v.innerHTML = `<h2 class="pg">Nessun quiz attivo</h2><p class="muted">Torna presto: il prossimo film è in arrivo.</p>`;
   const state = m => {
-    const s = (sv || []).find(x => x.movie_id === m.id), n = (at || []).filter(x => x.movie_id === m.id).length;
-    return s ? ['Indovinato', `+${s.points} punti`] : n >= m.max_attempts || (gv || []).some(x => x.movie_id === m.id) ? ['Finito', 'Soluzione disponibile'] : n ? ['In corso', `${n} di ${m.max_attempts} tentativi usati`] : ['Da giocare', `${m.max_attempts} tentativi a disposizione`];
+    const n = (at || []).filter(x => x.movie_id === m.id).length;
+    if ((sv || []).some(x => x.movie_id === m.id)) return ['Indovinato', 's-ok'];
+    if (n >= m.max_attempts || (gv || []).some(x => x.movie_id === m.id)) return ['Finito', 's-end'];
+    return n ? [`In corso ${n}/${m.max_attempts}`, 's-go'] : ['Da giocare', ''];
   };
-  v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p>` + ms.map(m => { const [s, d] = state(m); return `<div class="card click" tabindex="0" data-id="${m.id}"><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${s}</span><div class="muted">${d}</div></div>`; }).join('');
+  v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p><div class="grid">${ms.map(m => {
+    const [s, c] = state(m), p = (ar || []).find(x => x.id === m.id)?.poster;
+    return `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}, ${s}"><b>Film ${m.num}</b>${p ? `<img src="${esc(p)}" alt="" loading="lazy">` : '<div class="ph">?</div>'}<span class="muted sm">${fmt(m.created_at)}</span><span class="chip ${c}">${s}</span></div>`;
+  }).join('')}</div>`;
   v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
 }
 
@@ -352,7 +366,7 @@ function rules(v) {
 
 const attList = (list, max, fresh) => list.length ? `<div class="att"><b class="at-h">I tuoi tentativi <span class="muted">${list.length} di ${max}</span></b>${list.map((a, i) => `<div class="ar ${!fresh && i === list.length - 1 ? 'new' : ''}"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}</span><span class="as ${a.ok ? 'ok' : 'ko'}" role="img" aria-label="${a.ok ? 'Corretto' : 'Sbagliato'}">${a.ok ? '✓' : '✗'}</span></div>`).join('')}</div>` : '';
 const ST = { draft: 'Bozza', scheduled: 'Programmato', active: 'In corso', closed: 'Chiuso' }, hidden = new Set();
-let atab = 'film', afilter = 'all', afq = '', editId = null;
+let atab = 'film', afilter = 'all', afq = '', editId = null, attId = null;
 const reload = () => admin(document.getElementById('view'));
 const fmt = d => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
 const toLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
@@ -368,7 +382,7 @@ function confetti() {
 async function admin(v) {
   const T = [['film', 'Film'], ['new', '+ Nuovo'], ['att', 'Tentativi']];
   v.innerHTML = `<h2 class="pg">Admin</h2><div class="atabs">${T.map(([k, l]) => `<button class="btn ${atab === k ? '' : 'ghost'}" data-a="${k}">${l}</button>`).join('')}</div><div id="ad"></div>`;
-  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { atab = b.dataset.a; editId = null; reload(); });
+  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { atab = b.dataset.a; editId = null; attId = null; reload(); });
   const h = document.getElementById('ad');
   if (atab === 'att') return attempts(h);
   if (atab === 'new') return newFilm(h, () => { atab = 'film'; afilter = 'draft'; toast('Bozza creata'); reload(); });
@@ -437,18 +451,24 @@ async function editor(h, id) {
 }
 
 async function attempts(h) {
-  const { data: ms } = await sb.from('movies').select('id,num,movie_answers(title)').neq('status', 'draft').order('num', { ascending: false });
-  h.innerHTML = `<label for="sm">Film</label><select id="sm">${(ms || []).map(m => `<option value="${m.id}">Film ${m.num} – ${esc(m.movie_answers?.title)}</option>`).join('')}</select><div id="al"></div>`;
-  const sel = document.getElementById('sm'), load = async () => {
-    const mid = +sel.value; if (!mid) return;
-    const { data: at } = await sb.from('attempts').select('id,user_id,guess,is_correct,created_at,profiles(name)').eq('movie_id', mid).order('id');
-    const by = {}; (at || []).forEach(a => (by[a.user_id] ||= { name: a.profiles?.name, list: [] }).list.push(a));
-    const al = document.getElementById('al');
-    al.innerHTML = Object.entries(by).map(([u, g]) => `<div class="card"><b>${esc(g.name)}</b> <button class="chip" data-r="${u}">Azzera tentativi</button>${g.list.map(a => `<div class="muted">${a.is_correct ? '✓' : '✗'} ${esc(a.guess)} <small>${new Date(a.created_at).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}</small> ${a.is_correct ? '' : `<button class="chip" data-ok="${a.id}">Accetta</button>`}</div>`).join('')}</div>`).join('') || '<p class="muted">Nessun tentativo.</p>';
-    al.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await sb.rpc('admin_reset', { p_movie_id: mid, p_user_id: b.dataset.r }); toast('Tentativi azzerati'); load(); });
-    al.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { await sb.rpc('admin_accept', { p_attempt_id: +b.dataset.ok }); toast('Risposta accettata'); load(); });
-  };
-  sel.onchange = load; load();
+  if (attId) return attDetail(h, attId);
+  const { data: ms } = await sb.from('movies').select('id,num,status,movie_details(poster_url)').neq('status', 'draft').order('num', { ascending: false });
+  h.innerHTML = (ms || []).length ? `<div class="grid">${ms.map(m => `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}"><b>Film ${m.num}</b>${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="" loading="lazy">` : '<div class="ph">—</div>'}<span class="chip">${ST[m.status]}</span></div>`).join('')}</div>` : '<p class="muted">Nessun film pubblicato.</p>';
+  h.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { attId = +c.dataset.id; attempts(h); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
+}
+
+async function attDetail(h, mid) {
+  const [{ data: m }, { data: at }, { data: gv }] = await Promise.all([
+    sb.from('movies').select('num,movie_answers(title)').eq('id', mid).single(),
+    sb.from('attempts').select('id,user_id,guess,is_correct,created_at,profiles(name)').eq('movie_id', mid).order('id'),
+    sb.from('giveups').select('user_id').eq('movie_id', mid)]);
+  const by = {}; (at || []).forEach(a => (by[a.user_id] ||= { name: a.profiles?.name, list: [] }).list.push(a));
+  const when = d => new Date(d).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
+  h.innerHTML = `<button class="btn ghost" id="bk">← Film</button><h2 style="margin:1rem 0 .4rem">Film ${m.num}: ${esc(m.movie_answers?.title)}</h2>` +
+    (Object.entries(by).map(([u, g]) => `<div class="att"><b class="at-h"><span>${esc(g.name)} ${(gv || []).some(x => x.user_id === u) ? '<span class="chip s-end">Arreso</span>' : ''}</span><button class="chip" data-r="${u}">Azzera tentativi</button></b>${g.list.map((a, i) => `<div class="ar"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}<br><small class="muted">${when(a.created_at)}</small></span>${a.is_correct ? '' : `<button class="chip" data-ok="${a.id}">Accetta</button>`}<span class="as ${a.is_correct ? 'ok' : 'ko'}" role="img" aria-label="${a.is_correct ? 'Corretto' : 'Sbagliato'}">${a.is_correct ? '✓' : '✗'}</span></div>`).join('')}</div>`).join('') || '<p class="muted">Nessun tentativo per questo film.</p>');
+  document.getElementById('bk').onclick = () => { attId = null; attempts(h); };
+  h.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await sb.rpc('admin_reset', { p_movie_id: mid, p_user_id: b.dataset.r }); toast('Tentativi azzerati'); attDetail(h, mid); });
+  h.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { await sb.rpc('admin_accept', { p_attempt_id: +b.dataset.ok }); toast('Risposta accettata'); attDetail(h, mid); });
 }
 </script>
 </body>
