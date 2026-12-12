@@ -156,7 +156,7 @@ async function puzzle(v, id, note = '') {
       const { data: r, error: e } = await sb.rpc('submit_guess', { p_movie_id: id, p_guess: g });
       puzzle(v, id, e ? `<div class="msg bad">${esc(e.message)}</div>` : r.correct ? '' : `<div class="msg bad">Non è questo. Ecco un nuovo indizio.</div>`);
     };
-    send.onclick = go; document.getElementById('g').onkeydown = e => e.key === 'Enter' && go();
+    send.onclick = go; document.getElementById('g').onkeydown = e => { if (e.key === 'Enter') go(); };
   }
 }
 
@@ -170,7 +170,7 @@ async function archive(v) {
     return `<div class="card click" tabindex="0" data-id="${m.id}"><b>Quiz #${m.id}</b> ${m.status === 'active' ? '(in corso)' : ''} ${mine ? '✓ sbloccato' : ''}
       <div class="muted">${who.length ? 'Indovinato da: ' + who.map(s => `${esc(s.profiles?.name)} (${s.points})`).join(', ') : 'Nessuno l’ha indovinato'}</div></div>`;
   }).join('');
-  v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => e.key === 'Enter' && c.click(); });
+  v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
 }
 
 async function board(v) {
@@ -195,7 +195,7 @@ async function admin(v) {
     const { data, error } = await sb.rpc('tmdb_search', { p_query: q });
     if (error) return $('res').innerHTML = note(error.message);
     $('res').innerHTML = data.length ? data.map(f => `<div class="card click" tabindex="0" data-f="${f.id}" style="display:flex;gap:.75rem;align-items:center">${f.poster ? `<img src="${esc(f.poster)}" alt="" width="46">` : ''}<div><b>${esc(f.title)}</b> ${f.year ? `(${esc(f.year)})` : ''}<div class="muted">${esc(f.original_title)}</div></div></div>`).join('') : '<p class="muted">Nessun risultato.</p>';
-    $('res').querySelectorAll('[data-f]').forEach(c => { c.onclick = () => pick(+c.dataset.f); c.onkeydown = e => e.key === 'Enter' && c.click(); });
+    $('res').querySelectorAll('[data-f]').forEach(c => { c.onclick = () => pick(+c.dataset.f); c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
   };
   const pick = async id => {
     $('form').innerHTML = '<p class="muted">Carico la scheda…</p>';
@@ -217,7 +217,7 @@ async function admin(v) {
       if (e) { $('m').innerHTML = note(e.message); $('save').disabled = false; } else admin(v);
     };
   };
-  $('s').onclick = search; $('q').onkeydown = e => e.key === 'Enter' && search();
+  $('s').onclick = search; $('q').onkeydown = e => { if (e.key === 'Enter') search(); };
 }
 
 </script>
