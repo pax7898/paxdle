@@ -179,6 +179,7 @@ async function puzzle(v, id, note = '', fresh = true) {
   const { data: p, error } = await sb.rpc('get_puzzle', { p_movie_id: id });
   if (error) return v.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
   const dots = Array.from({ length: p.max_attempts }, (_, i) => `<i class="${p.attempts[i] ? (p.attempts[i].ok ? 'ok' : 'ko') : ''}"></i>`).join('');
+  const n = Math.min(p.total, p.max_attempts);
   const clap = `<div class="clap" role="img" aria-label="Tentativi usati: ${p.attempts.length} di ${p.max_attempts}"><div class="bars"></div><div class="cb"><span class="fn">Film ${p.num} · ${fmt(p.created)}</span><span class="ct">Ciak ${Math.min(p.attempts.length + (p.finished ? 0 : 1), p.max_attempts)} di ${p.max_attempts} ${dots}</span></div></div>`;
   if (p.finished) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -186,13 +187,13 @@ async function puzzle(v, id, note = '', fresh = true) {
     v.innerHTML = `<div class="res ${p.solved ? 'win' : 'lose'}">${p.solved ? `Indovinato! +${p.points} punti` : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
       <div class="card" style="margin-top:1rem">${filmCard(d, p.title, d.notes ? `<p class="muted">${esc(d.notes)}</p>` : '')}</div>
       <h2 style="margin:1.5rem 0 .6rem">Il tuo percorso</h2>${clap}
-      ${p.clues.map((c, i) => ticket(c, i, '')).join('')}
+      ${p.clues.map((c, i) => ticket(c, i, '', n)).join('')}
       ${p.attempts.map(a => `<div class="muted">${a.ok ? '✓' : '✗'} ${esc(a.guess)}</div>`).join('')}`;
     return;
   }
   const locked = Math.max(0, Math.min(p.total, p.max_attempts) - p.clues.length);
   v.innerHTML = `<h2 class="pg">Che film è?</h2>${clap}
-    ${p.clues.map((c, i) => ticket(c, i, fresh ? 'st' : i === p.clues.length - 1 ? 'new' : '')).join('')}
+    ${p.clues.map((c, i) => ticket(c, i, fresh ? 'st' : i === p.clues.length - 1 ? 'new' : '', n)).join('')}
     ${Array.from({ length: locked }, (_, i) => `<div class="tk lock"><div class="num"><span>Indizio</span><b>${p.clues.length + i + 1}</b></div><div class="tx">${LOCK} Si sblocca al prossimo errore</div></div>`).join('')}
     ${p.attempts.filter(a => !a.ok).map(a => `<div class="muted">✗ ${esc(a.guess)}</div>`).join('')}
     ${note}
@@ -277,7 +278,9 @@ async function newFilm(v, done) {
 
 
 const LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M17 9V7a5 5 0 0 0-10 0v2H5v12h14V9h-2zM9 7a3 3 0 0 1 6 0v2H9V7z"/></svg>';
-const ticket = (c, i, cls) => `<div class="tk c${i % 3} ${cls}" style="--i:${i}"><div class="num"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${esc(c)}</div></div>`;
+// Scala di blu dal più chiaro (primo indizio) al più scuro (ultimo). Per cambiare tonalità modifica 231 (0-360).
+const shade = (i, n) => { const l = n > 1 ? 90 - 60 * Math.min(i / (n - 1), 1) : 70; return `background:hsl(231 95% ${l}%);color:${l >= 58 ? '#111' : '#fff'}`; };
+const ticket = (c, i, cls, n) => `<div class="tk ${cls}" style="--i:${i}"><div class="num" style="${shade(i, n)}"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${esc(c)}</div></div>`;
 
 function rules(v) {
   const pts = [0, 1, 2, 3, 4].map(n => Math.max(100 - 20 * n, 20));
@@ -354,7 +357,7 @@ async function editor(h, id) {
     $('add').onclick = () => { sync(); clues.push(''); draw(); };
     h.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { sync(); const [i, d] = b.dataset.m.split(':').map(Number), j = i + d; if (j < 0 || j >= clues.length) return; [clues[i], clues[j]] = [clues[j], clues[i]]; draw(); });
     h.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { sync(); clues.splice(+b.dataset.x, 1); draw(); });
-    $('pv').onclick = () => { sync(); $('pw').innerHTML = clues.filter(c => c.trim()).map((c, i) => `<div class="tk c${i % 3}"><div class="num"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${esc(c)}</div></div>`).join(''); };
+    $('pv').onclick = () => { sync(); const cs = clues.filter(c => c.trim()); $('pw').innerHTML = cs.map((c, i) => ticket(c, i, '', cs.length)).join(''); };
     $('sv').onclick = async () => {
       sync(); const cs = clues.map(s => s.trim()).filter(Boolean); if (!cs.length) return toast('Serve almeno un indizio');
       await sb.from('movie_clues').delete().eq('movie_id', id);
