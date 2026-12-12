@@ -90,6 +90,17 @@ label{font-weight:700;font-size:.9rem}
 .chips{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.5rem;margin-bottom:.4rem}
 .chips .chip{white-space:nowrap;padding:.3rem .8rem;font-size:.85rem;cursor:pointer}
 .chip.on{background:var(--ink);color:var(--bg)}
+.att{background:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:5px 5px 0 var(--ink);padding:.7rem .9rem;margin:1rem 0}
+.at-h{display:flex;justify-content:space-between;margin-bottom:.3rem}
+.ar{display:flex;align-items:center;gap:.7rem;padding:.5rem 0;border-top:2px solid rgba(17,17,17,.12)}
+.ar:first-of-type{border-top:0}
+.an,.as{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 .8rem 'DM Sans',sans-serif}
+.an{background:var(--ink);color:var(--bg)}
+.atx{flex:1;min-width:0;overflow-wrap:anywhere}
+.as{color:#fff}.as.ko{background:var(--pink)}.as.ok{background:var(--ok)}
+.ar.new{animation:reveal .6s cubic-bezier(.2,.8,.2,1)}
+.btn.give{display:block;width:100%;margin-top:1rem;background:var(--pink);color:#fff;border-color:var(--ink);box-shadow:4px 4px 0 var(--ink);padding:.85rem 1rem}
+.btn.give.armed{background:var(--ink);color:var(--bg);box-shadow:4px 4px 0 var(--pink)}
 </style>
 </head>
 <body>
@@ -202,7 +213,7 @@ async function puzzle(v, id, note = '', fresh = true) {
       <div class="card" style="margin-top:1rem">${filmCard(d, p.title, d.notes ? `<p class="muted">${esc(d.notes)}</p>` : '')}</div>
       <h2 style="margin:1.5rem 0 .6rem">Il tuo percorso</h2>${clap}
       ${p.clues.map((c, i) => ticket(c, i, '', n)).join('')}
-      ${p.attempts.map(a => `<div class="muted">${a.ok ? '✓' : '✗'} ${esc(a.guess)}</div>`).join('')}`;
+      ${attList(p.attempts, p.max_attempts, true)}`;
     wire();
     return;
   }
@@ -210,16 +221,16 @@ async function puzzle(v, id, note = '', fresh = true) {
   v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><h2 class="pg">Che film è?</h2>${clap}
     ${p.clues.map((c, i) => ticket(c, i, fresh ? 'st' : i === p.clues.length - 1 ? 'new' : '', n)).join('')}
     ${Array.from({ length: locked }, (_, i) => `<div class="tk lock"><div class="num"><span>Indizio</span><b>${p.clues.length + i + 1}</b></div><div class="tx">${LOCK} Si sblocca al prossimo errore</div></div>`).join('')}
-    ${p.attempts.filter(a => !a.ok).map(a => `<div class="muted">✗ ${esc(a.guess)}</div>`).join('')}
+    ${attList(p.attempts, p.max_attempts, fresh)}
     ${note}
     ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}
-    ${p.status === 'active' && p.attempts.length >= 5 ? `<button class="btn ghost" id="giveup" style="margin-top:1rem">Mi arrendo: mostrami la soluzione</button>` : ''}`;
+    ${p.status === 'active' && p.attempts.length >= 5 ? `<button class="btn give" id="giveup">Mi arrendo: mostrami la soluzione</button>` : ''}`;
   wire();
   const gu = document.getElementById('giveup');
   if (gu) {
     let armed = false;
     gu.onclick = async () => {
-      if (!armed) { armed = true; gu.textContent = 'Conferma: nessun punto per questo film'; setTimeout(() => { armed = false; gu.textContent = 'Mi arrendo: mostrami la soluzione'; }, 4000); return; }
+      if (!armed) { armed = true; gu.classList.add('armed'); gu.textContent = 'Conferma: nessun punto per questo film'; setTimeout(() => { armed = false; gu.classList.remove('armed'); gu.textContent = 'Mi arrendo: mostrami la soluzione'; }, 4000); return; }
       const { error: e } = await sb.rpc('give_up', { p_movie_id: id });
       if (e) return toast(e.message);
       puzzle(v, id, '', false);
@@ -332,6 +343,7 @@ function rules(v) {
   <div class="card"><h2>Classifica</h2><p>Somma i punti di tutti i film indovinati. Quando un quiz viene chiuso non si può più giocare, ma la soluzione e la scheda diventano visibili.</p></div>`;
 }
 
+const attList = (list, max, fresh) => list.length ? `<div class="att"><b class="at-h">I tuoi tentativi <span class="muted">${list.length} di ${max}</span></b>${list.map((a, i) => `<div class="ar ${!fresh && i === list.length - 1 ? 'new' : ''}"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}</span><span class="as ${a.ok ? 'ok' : 'ko'}" role="img" aria-label="${a.ok ? 'Corretto' : 'Sbagliato'}">${a.ok ? '✓' : '✗'}</span></div>`).join('')}</div>` : '';
 const ST = { draft: 'Bozza', scheduled: 'Programmato', active: 'In corso', closed: 'Chiuso' }, hidden = new Set();
 let atab = 'film', afilter = 'all', afq = '', editId = null;
 const reload = () => admin(document.getElementById('view'));
