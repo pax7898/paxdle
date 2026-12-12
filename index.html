@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paxdle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FFD23F;--ink:#111;--mute:#4d4300;--blue:#2D4BFF;--pink:#FF3D81;--bad:#c4122f;--ok:#12663b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 'DM Sans',system-ui,sans-serif}
+.strip{height:30px;background:var(--ink);display:flex;align-items:center}
+.strip::after{content:"";flex:1;height:12px;background:repeating-linear-gradient(90deg,var(--bg) 0 14px,transparent 14px 28px)}
+main{max-width:640px;margin:0 auto;padding:1.5rem 1rem 4rem}
+h2{font:400 1.4rem/1.1 'Bowlby One',sans-serif;margin:0 0 .6rem}
+h2.pg{font-size:1.8rem;margin-bottom:.9rem}
+.marq{position:relative;background:var(--pink);border:3px solid var(--ink);border-radius:20px;padding:6px;box-shadow:5px 5px 0 var(--ink);margin:0 0 1.25rem}
+.marq .in{background:var(--ink);border:8px dotted var(--bg);border-radius:14px;padding:14px 12px 12px;text-align:center}
+.marq h1{margin:0;font:400 clamp(2.6rem,13vw,3.6rem)/1 'Bowlby One',sans-serif;color:var(--bg);text-shadow:3px 3px 0 var(--pink)}
+.marq p{margin:.4rem 0 0;color:#fff;font-weight:700}
+.marq .tag{position:absolute;top:-14px;left:14px;background:var(--bg);border:3px solid var(--ink);border-radius:6px;padding:1px 10px;font-weight:700;font-size:.8rem;transform:rotate(-4deg)}
+.marq.sm .in{padding:6px 10px;border-width:6px}.marq.sm h1{font-size:2rem}
+nav{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1.25rem;align-items:center}
+nav button{background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:99px;padding:.3rem .9rem;font:700 .95rem 'DM Sans',sans-serif;cursor:pointer}
+nav button.on{background:var(--ink);color:var(--bg)}
+nav .sp{flex:1}
+input,textarea,select{width:100%;font:inherit;color:inherit;background:#fff;border:3px solid var(--ink);border-radius:12px;padding:.65rem .75rem;margin:.25rem 0 .75rem}
+textarea{min-height:5rem}
+label{font-weight:700;font-size:.9rem}
+.btn{background:var(--ink);color:var(--bg);border:3px solid var(--ink);border-radius:12px;padding:.65rem 1.1rem;font:700 1rem 'DM Sans',sans-serif;cursor:pointer;box-shadow:4px 4px 0 var(--pink)}
+.btn.ghost{background:#fff;color:var(--ink);box-shadow:none}
+.btn:disabled{opacity:.6}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.tk{display:flex;background:#fff;border:3px solid var(--ink);border-radius:10px;box-shadow:5px 5px 0 var(--ink);overflow:hidden;margin:0 0 .8rem}
+.tk .num{width:62px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:3px dashed var(--ink);font-size:.75rem;font-weight:700;padding:.4rem 0}
+.tk .num b{font:400 1.75rem/1 'Bowlby One',sans-serif}
+.tk .tx{padding:.7rem .9rem;align-self:center}
+.tk.c1 .num{background:var(--pink)}.tk.c2 .num{background:var(--blue);color:#fff}
+.tk.new{transform:rotate(1deg)}
+.clap{transform:rotate(-1.5deg);border:3px solid var(--ink);border-radius:8px;overflow:hidden;margin:0 0 1rem}
+.clap .bars{height:16px;background:repeating-linear-gradient(135deg,#111 0 14px,#fff 14px 28px)}
+.clap .cb{background:var(--ink);color:#fff;padding:.55rem .9rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
+.clap .fn{font:400 1.1rem/1 'Bowlby One',sans-serif;color:var(--bg)}
+.clap .ct{display:flex;align-items:center;gap:.4rem;font-weight:700;font-size:.9rem}
+.clap i{width:14px;height:14px;border-radius:50%;border:2px solid #fff}
+.clap i.ko{background:var(--pink);border-color:var(--pink)}.clap i.ok{background:#3ddc84;border-color:#3ddc84}
+.row{display:flex;gap:.5rem}.row input{margin:0}
+.card{background:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:5px 5px 0 var(--ink);padding:.9rem 1rem;margin-bottom:.8rem}
+.card.click{cursor:pointer}
+.msg{padding:.6rem .8rem;border:3px solid;border-radius:10px;background:#fff;margin:.6rem 0;font-weight:700}
+.msg.bad{color:var(--bad);border-color:var(--bad)}.msg.good{color:var(--ok);border-color:var(--ok)}
+.muted{color:var(--mute)}
+.lb{display:flex;justify-content:space-between;align-items:center;padding:.5rem 0;border-bottom:2px solid var(--ink)}
+.lb:last-child{border:0}
+.pill{background:var(--bg);border:2px solid var(--ink);border-radius:99px;padding:0 .7rem}
+.poster{width:100%;max-width:220px;border-radius:6px;border:3px solid var(--ink);float:right;margin:0 0 .5rem 1rem}
+</style>
+</head>
+<body>
+<div class="strip"></div>
+<main id="app"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.4/dist/umd/supabase.js"></script>
+<script>
+// Inserisci i valori del tuo progetto Supabase: Project URL e chiave pubblica (publishable, inizia con sb_publishable_)
+const SUPABASE_URL = 'https://nvvawytamsvzmmpgvyiz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_ggLEwmwyDRa5SPMkrYrxIQ_XDL_trgk';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me = null, tab = 'play', openId = null;
+
+sb.auth.onAuthStateChange(() => boot());
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { me = null; return login(); }
+  const { data } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+  me = data; render();
+}
+
+function marq(sub) {
+  return `<div class="marq ${sub ? '' : 'sm'}"><span class="tag">Oggi in sala</span><div class="in"><h1>Paxdle</h1>${sub ? `<p>${sub}</p>` : ''}</div></div>`;
+}
+
+function login(mode = 'in') {
+  const up = mode === 'up', $ = id => document.getElementById(id);
+  app.innerHTML = marq('Il film di ieri sera, indovinalo!') + `<h2 class="pg">${up ? 'Crea il tuo account' : 'Accedi'}</h2>
+  ${up ? `<label for="nm">Nome in classifica</label><input id="nm" maxlength="24" autocomplete="nickname">` : ''}
+  ${up ? `<label for="cd">Codice di invito</label><input id="cd" autocomplete="off">` : ''}
+  <label for="em">Email</label><input id="em" type="email" autocomplete="email">
+  <label for="pw">Password (minimo 6 caratteri)</label><input id="pw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}">
+  <button class="btn" id="go">${up ? 'Registrati' : 'Accedi'}</button> <button class="btn ghost" id="sw">${up ? 'Ho già un account' : 'Crea un account'}</button><div id="m"></div>`;
+  $('sw').onclick = () => login(up ? 'in' : 'up');
+  $('go').onclick = async () => {
+    const email = $('em').value.trim(), password = $('pw').value;
+    if (up && !$('nm').value.trim()) return $('m').innerHTML = `<div class="msg bad">Scegli un nome da mostrare in classifica.</div>`;
+    if (up && !$('cd').value.trim()) return $('m').innerHTML = `<div class="msg bad">Inserisci il codice di invito che ti hanno dato.</div>`;
+    const r = up ? await sb.auth.signUp({ email, password, options: { data: { name: $('nm').value.trim(), invite_code: $('cd').value.trim() } } })
+                 : await sb.auth.signInWithPassword({ email, password });
+    if (r.error) $('m').innerHTML = `<div class="msg bad">${/database error/i.test(r.error.message) ? 'Codice di invito non valido.' : esc(r.error.message)}</div>`;
+    else if (up && !r.data.session) $('m').innerHTML = `<div class="msg good">Account creato. Conferma l’email che ti abbiamo inviato, poi accedi.</div>`;
+  };
+}
+
+function render() {
+  const t = (id, l) => `<button class="${tab === id ? 'on' : ''}" data-t="${id}">${l}</button>`;
+  app.innerHTML = marq() + `<nav>${t('play','Gioca')}${t('archive','Archivio')}${t('board','Classifica')}${me.role === 'admin' ? t('admin','Admin') : ''}<span class="sp"></span><button id="out">Esci</button></nav><div id="view"></div>`;
+  app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; openId = null; render(); });
+  document.getElementById('out').onclick = () => sb.auth.signOut();
+  const v = document.getElementById('view');
+  if (openId) return puzzle(v, openId);
+  ({ play, archive, board, admin })[tab](v);
+}
+
+async function play(v) {
+  const { data } = await sb.from('movies').select('id').eq('status', 'active').order('id', { ascending: false }).limit(1);
+  if (!data?.length) return v.innerHTML = `<h2 class="pg">Nessun quiz attivo</h2><p class="muted">Torna presto: il prossimo film è in arrivo.</p>`;
+  puzzle(v, data[0].id);
+}
+
+async function puzzle(v, id, note = '') {
+  const { data: p, error } = await sb.rpc('get_puzzle', { p_movie_id: id });
+  if (error) return v.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
+  const dots = Array.from({ length: p.max_attempts }, (_, i) => `<i class="${p.attempts[i] ? (p.attempts[i].ok ? 'ok' : 'ko') : ''}"></i>`).join('');
+  const d = p.details;
+  v.innerHTML = `<h2 class="pg">${p.finished ? (p.solved ? 'Indovinato!' : 'Il film era…') : 'Che film è?'}</h2>
+  <div class="clap" role="img" aria-label="Tentativi usati: ${p.attempts.length} di ${p.max_attempts}"><div class="bars"></div><div class="cb"><span class="fn">Film ${p.id}</span><span class="ct">Ciak ${Math.min(p.attempts.length + (p.finished ? 0 : 1), p.max_attempts)} di ${p.max_attempts} ${dots}</span></div></div>
+  ${p.finished && p.title ? `<h2>${esc(p.title)}</h2>` : ''}
+  ${p.solved ? `<div class="msg good">+${p.points} punti</div>` : ''}
+  ${p.clues.map((c, i) => `<div class="tk c${i % 3} ${!p.finished && i === p.clues.length - 1 ? 'new' : ''}"><div class="num"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${esc(c)}</div></div>`).join('')}
+  ${p.attempts.filter(a => !a.ok).map(a => `<div class="muted">✗ ${esc(a.guess)}</div>`).join('')}
+  ${note}
+  ${!p.finished && p.status === 'active' ? `<div class="row" style="margin-top:1rem"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film"><button class="btn" id="send">Prova</button></div>` : ''}
+  ${d ? `<div class="card" style="margin-top:1.5rem"><h2>Scheda del film</h2>${d.poster_url ? `<img class="poster" src="${esc(d.poster_url)}" alt="">` : ''}
+    <p>${[d.year, d.director].filter(Boolean).map(esc).join(' · ')}</p>${d.cast_list ? `<p><b>Cast:</b> ${esc(d.cast_list)}</p>` : ''}${d.plot ? `<p>${esc(d.plot)}</p>` : ''}${d.notes ? `<p class="muted">${esc(d.notes)}</p>` : ''}</div>` : ''}`;
+  const send = document.getElementById('send');
+  if (send) {
+    const go = async () => {
+      const g = document.getElementById('g').value.trim(); if (!g) return;
+      send.disabled = true;
+      const { data: r, error: e } = await sb.rpc('submit_guess', { p_movie_id: id, p_guess: g });
+      puzzle(v, id, e ? `<div class="msg bad">${esc(e.message)}</div>` : r.correct ? '' : `<div class="msg bad">Non è questo. Ecco un nuovo indizio.</div>`);
+    };
+    send.onclick = go; document.getElementById('g').onkeydown = e => e.key === 'Enter' && go();
+  }
+}
+
+async function archive(v) {
+  const [{ data: ms }, { data: ss }] = await Promise.all([
+    sb.from('movies').select('id,status').in('status', ['active', 'closed']).order('id', { ascending: false }),
+    sb.from('solves').select('movie_id,user_id,points,profiles(name)').order('solved_at')]);
+  if (!ms?.length) return v.innerHTML = `<h2 class="pg">Archivio vuoto</h2><p class="muted">I film già giocati compariranno qui.</p>`;
+  v.innerHTML = `<h2 class="pg">Archivio</h2>` + ms.map(m => {
+    const who = (ss || []).filter(s => s.movie_id === m.id), mine = who.some(s => s.user_id === me.id);
+    return `<div class="card click" tabindex="0" data-id="${m.id}"><b>Quiz #${m.id}</b> ${m.status === 'active' ? '(in corso)' : ''} ${mine ? '✓ sbloccato' : ''}
+      <div class="muted">${who.length ? 'Indovinato da: ' + who.map(s => `${esc(s.profiles?.name)} (${s.points})`).join(', ') : 'Nessuno l’ha indovinato'}</div></div>`;
+  }).join('');
+  v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => e.key === 'Enter' && c.click(); });
+}
+
+async function board(v) {
+  const { data } = await sb.from('leaderboard').select('*').order('points', { ascending: false });
+  v.innerHTML = `<h2 class="pg">Classifica</h2>` + (data?.length ? '<div class="card">' + data.map((r, i) =>
+    `<div class="lb"><span>${i + 1}. ${esc(r.name)} <span class="muted">${r.films} film</span></span><b class="pill">${r.points}</b></div>`).join('') + '</div>' : `<p class="muted">Nessun punto ancora. Il primo film indovinato apre la classifica.</p>`);
+}
+
+async function admin(v) {
+  const { data: ms } = await sb.from('movies').select('id,status,max_attempts,movie_answers(title)').order('id', { ascending: false });
+  v.innerHTML = `<h2 class="pg">Admin</h2>` + (ms || []).map(m => `<div class="card"><b>#${m.id} ${esc(m.movie_answers?.title)}</b> <span class="muted">${m.status}</span><br>
+    ${['draft','active','closed'].filter(s => s !== m.status).map(s => `<button class="btn ghost" data-s="${s}" data-id="${m.id}">${{draft:'Bozza',active:'Attiva',closed:'Chiudi'}[s]}</button>`).join(' ')}</div>`).join('') + `
+  <h2 style="margin-top:2rem">Nuovo film</h2>
+  <label>Titolo</label><input id="t">
+  <label>Titoli alternativi (separati da virgola)</label><input id="al">
+  <label>Tentativi massimi</label><input id="mx" type="number" value="5" min="1" max="10">
+  <label>Indizi, uno per riga, dal più vago al più chiaro</label><textarea id="cl"></textarea>
+  <label>Anno</label><input id="yr" type="number"><label>Regista</label><input id="di"><label>Cast</label><input id="ca">
+  <label>Trama</label><textarea id="pl"></textarea><label>URL locandina</label><input id="po"><label>Note tue</label><textarea id="no"></textarea>
+  <button class="btn" id="save">Salva come bozza</button><div id="m"></div>`;
+  v.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { await sb.from('movies').update({ status: b.dataset.s }).eq('id', b.dataset.id); admin(v); });
+  document.getElementById('save').onclick = async () => {
+    const g = id => document.getElementById(id).value.trim(), out = document.getElementById('m');
+    const clues = g('cl').split('\n').map(s => s.trim()).filter(Boolean);
+    if (!g('t') || !clues.length) return out.innerHTML = `<div class="msg bad">Servono almeno il titolo e un indizio.</div>`;
+    const { data: m, error } = await sb.from('movies').insert({ max_attempts: +g('mx') || 5 }).select('id').single();
+    if (error) return out.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
+    const r = await Promise.all([
+      sb.from('movie_answers').insert({ movie_id: m.id, title: g('t'), aliases: g('al').split(',').map(s => s.trim()).filter(Boolean) }),
+      sb.from('movie_clues').insert(clues.map((content, i) => ({ movie_id: m.id, position: i + 1, content }))),
+      sb.from('movie_details').insert({ movie_id: m.id, year: +g('yr') || null, director: g('di'), cast_list: g('ca'), plot: g('pl'), poster_url: g('po'), notes: g('no') })]);
+    const err = r.find(x => x.error);
+    err ? out.innerHTML = `<div class="msg bad">${esc(err.error.message)}</div>` : admin(v);
+  };
+}
+</script>
+</body>
+</html>
