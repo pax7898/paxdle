@@ -86,6 +86,10 @@ label{font-weight:700;font-size:.9rem}
 .res.win{background:var(--blue);color:#fff}.res.lose{background:var(--ink);color:var(--bg)}
 .card ol,.card ul{margin:0 0 .6rem;padding-left:1.2rem}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.atabs{display:flex;gap:.5rem;position:sticky;top:0;z-index:5;background:var(--bg);padding:.5rem 0 .75rem}
+.chips{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.5rem;margin-bottom:.4rem}
+.chips .chip{white-space:nowrap;padding:.3rem .8rem;font-size:.85rem;cursor:pointer}
+.chip.on{background:var(--ink);color:var(--bg)}
 </style>
 </head>
 <body>
@@ -254,7 +258,7 @@ async function board(v) {
 
 async function newFilm(v, done) {
   v.innerHTML = `
-  <h2 style="margin-top:2rem">Nuovo film</h2>
+  <h2>Nuovo film</h2>
   <label for="q">Cerca il film su TMDB (scrivi almeno 3 lettere)</label>
   <div class="row"><input id="q" placeholder="Titolo, anche parziale"><button class="btn" id="s">Cerca</button></div>
   <div id="res" style="margin-top:.75rem"></div><div id="form"></div>`;
@@ -316,7 +320,7 @@ function rules(v) {
 }
 
 const ST = { draft: 'Bozza', scheduled: 'Programmato', active: 'In corso', closed: 'Chiuso' }, hidden = new Set();
-let atab = 'film', editId = null;
+let atab = 'film', afilter = 'all', afq = '', editId = null;
 const reload = () => admin(document.getElementById('view'));
 const fmt = d => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
 const toLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
@@ -330,26 +334,39 @@ function confetti() {
 }
 
 async function admin(v) {
-  v.innerHTML = `<h2 class="pg">Admin</h2><div class="row" style="margin-bottom:1rem"><button class="btn ${atab === 'film' ? '' : 'ghost'}" data-a="film">Film</button><button class="btn ${atab === 'att' ? '' : 'ghost'}" data-a="att">Tentativi</button></div><div id="ad"></div>`;
+  const T = [['film', 'Film'], ['new', '+ Nuovo'], ['att', 'Tentativi']];
+  v.innerHTML = `<h2 class="pg">Admin</h2><div class="atabs">${T.map(([k, l]) => `<button class="btn ${atab === k ? '' : 'ghost'}" data-a="${k}">${l}</button>`).join('')}</div><div id="ad"></div>`;
   v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { atab = b.dataset.a; editId = null; reload(); });
   const h = document.getElementById('ad');
   if (atab === 'att') return attempts(h);
+  if (atab === 'new') return newFilm(h, () => { atab = 'film'; afilter = 'draft'; toast('Bozza creata'); reload(); });
   editId ? editor(h, editId) : filmList(h);
 }
 
 async function filmList(h) {
-  const { data: ms } = await sb.from('movies').select('id,num,status,created_at,publish_at,movie_answers(title),movie_details(poster_url)').order('num', { ascending: false });
-  h.innerHTML = (ms || []).filter(m => !hidden.has(m.id)).map(m => `<div class="card" style="display:flex;gap:.75rem">${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="" width="54" style="align-self:flex-start">` : ''}
+  const { data } = await sb.from('movies').select('id,num,status,created_at,publish_at,movie_answers(title),movie_details(poster_url)').order('num', { ascending: false });
+  const ms = (data || []).filter(m => !hidden.has(m.id));
+  const F = [['all', 'Tutti'], ['draft', 'Bozze'], ['scheduled', 'Programmati'], ['active', 'In corso'], ['closed', 'Chiusi']];
+  const cnt = k => ms.filter(m => k === 'all' || m.status === k).length;
+  h.innerHTML = `<div class="chips">${F.map(([k, l]) => `<button class="chip ${afilter === k ? 'on' : ''}" data-k="${k}">${l} · ${cnt(k)}</button>`).join('')}</div>
+    <input id="fq" placeholder="Filtra per titolo" aria-label="Filtra per titolo" autocomplete="off" value="${esc(afq)}"><div id="fl"></div>`;
+  const card = m => `<div class="card" style="display:flex;gap:.75rem">${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="" width="54" style="align-self:flex-start">` : ''}
     <div style="flex:1;min-width:0"><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${ST[m.status]}</span><div>${esc(m.movie_answers?.title)}</div>${m.status === 'scheduled' && m.publish_at ? `<div class="muted">Esce il ${new Date(m.publish_at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' })}</div>` : ''}
-    <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem"><button class="btn ghost" data-e="${m.id}">Modifica</button>${['draft', 'active', 'closed'].filter(s => s !== m.status).map(s => `<button class="btn ghost" data-s="${s}" data-id="${m.id}">${{ draft: 'Bozza', active: 'Attiva', closed: 'Chiudi' }[s]}</button>`).join('')}<button class="btn ghost" data-d="${m.id}">Elimina</button></div></div></div>`).join('') || '<p class="muted">Nessun film.</p>';
-  h.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { editId = +b.dataset.e; reload(); });
-  h.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { await sb.from('movies').update({ status: b.dataset.s, publish_at: null }).eq('id', b.dataset.id); filmList(h); });
-  h.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
-    const id = +b.dataset.d; let undone = false; hidden.add(id); filmList(h);
-    toast('Film eliminato, con i suoi punti', () => { undone = true; hidden.delete(id); filmList(h); });
-    setTimeout(async () => { if (!undone) { await sb.from('movies').delete().eq('id', id); hidden.delete(id); } }, 6200);
-  });
-  h.insertAdjacentHTML('beforeend', '<div id="nf"></div>'); newFilm(document.getElementById('nf'), () => filmList(h));
+    <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem"><button class="btn ghost" data-e="${m.id}">Modifica</button>${['draft', 'active', 'closed'].filter(s => s !== m.status).map(s => `<button class="btn ghost" data-s="${s}" data-id="${m.id}">${{ draft: 'Bozza', active: 'Attiva', closed: 'Chiudi' }[s]}</button>`).join('')}<button class="btn ghost" data-d="${m.id}">Elimina</button></div></div></div>`;
+  const draw = () => {
+    const fl = document.getElementById('fl'), q = afq.trim().toLowerCase();
+    fl.innerHTML = ms.filter(m => (afilter === 'all' || m.status === afilter) && (m.movie_answers?.title || '').toLowerCase().includes(q)).map(card).join('') || '<p class="muted">Nessun film in questa vista.</p>';
+    fl.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { editId = +b.dataset.e; reload(); });
+    fl.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { await sb.from('movies').update({ status: b.dataset.s, publish_at: null }).eq('id', b.dataset.id); filmList(h); });
+    fl.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+      const id = +b.dataset.d; let undone = false; hidden.add(id); filmList(h);
+      toast('Film eliminato, con i suoi punti', () => { undone = true; hidden.delete(id); filmList(h); });
+      setTimeout(async () => { if (!undone) { await sb.from('movies').delete().eq('id', id); hidden.delete(id); } }, 6200);
+    });
+  };
+  h.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { afilter = b.dataset.k; filmList(h); });
+  document.getElementById('fq').oninput = e => { afq = e.target.value; draw(); };
+  draw();
 }
 
 async function editor(h, id) {
