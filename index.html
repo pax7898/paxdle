@@ -141,6 +141,27 @@ label{font-weight:700;font-size:.9rem}
 .fr img{width:100%;height:100%;object-fit:cover;display:block}
 .fr.on{border-color:var(--blue);box-shadow:3px 3px 0 var(--blue)}
 .fk{position:absolute;top:4px;left:4px;background:var(--blue);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font:700 .8rem 'DM Sans',sans-serif}
+.tk.lock .num svg{width:22px;height:22px}
+.podium{display:flex;align-items:flex-end;justify-content:center;gap:.6rem;margin:0 0 1.5rem}
+.pd{flex:1;display:flex;flex-direction:column;align-items:center;gap:.25rem;min-width:0;animation:reveal .6s cubic-bezier(.2,.8,.2,1) both}
+.pd.p1{animation-delay:.2s}.pd.p3{animation-delay:.1s}
+.av{flex:none;width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font:400 1.1rem 'Bowlby One',sans-serif}
+.p1 .av{width:58px;height:58px;background:var(--blue);color:#fff;font-size:1.5rem}
+.pn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.9rem}
+.pp{font:400 1rem 'Bowlby One',sans-serif}
+.step{width:100%;border:3px solid var(--ink);border-bottom-width:0;border-radius:10px 10px 0 0;box-shadow:4px 4px 0 var(--ink);display:grid;place-items:start center;padding-top:.4rem;font:400 1.6rem 'Bowlby One',sans-serif;color:#fff}
+.p1 .step{height:120px;background:var(--blue)}.p2 .step{height:90px;background:var(--ink);color:var(--bg)}.p3 .step{height:70px;background:var(--pink)}
+.tap{cursor:pointer}
+.rks{display:flex;flex-direction:column;gap:.6rem}
+.rk{display:flex;align-items:center;gap:.7rem;background:#fff;border:3px solid var(--ink);border-radius:12px;box-shadow:4px 4px 0 var(--ink);padding:.55rem .75rem;animation:reveal .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*60ms)}
+.rk.me{border-color:var(--blue);box-shadow:4px 4px 0 var(--blue)}
+.rn{flex:none;width:1.4rem;font-weight:700;color:var(--mute)}
+.rt{flex:1;min-width:0}
+.rt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:8px;border-radius:99px;background:rgba(17,17,17,.12);overflow:hidden;margin-top:.3rem}
+.bar i{display:block;height:100%;background:var(--blue);border-radius:99px;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
+@keyframes grow{from{width:0}}
+.pts{font:400 1.1rem 'Bowlby One',sans-serif}
 </style>
 </head>
 <body>
@@ -225,6 +246,7 @@ async function play(v) {
     sb.rpc('archive_list')]);
   if (!ms?.length) return v.innerHTML = `<h2 class="pg">Nessun quiz attivo</h2><p class="muted">Torna presto: il prossimo film è in arrivo.</p>`;
   const state = m => {
+    if (me.role === 'admin') return ['Attivo', 's-go'];
     const n = (at || []).filter(x => x.movie_id === m.id).length;
     if ((sv || []).some(x => x.movie_id === m.id)) return ['Indovinato', 's-ok'];
     if (n >= m.max_attempts || (gv || []).some(x => x.movie_id === m.id)) return ['Finito', 's-end'];
@@ -255,9 +277,9 @@ async function puzzle(v, id, note = '', fresh = true) {
   if (p.finished) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     const d = p.details || {};
-    v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><div class="res ${p.solved ? 'win' : 'lose'}">${p.solved ? `Indovinato! +${p.points} punti` : p.gave_up ? 'Ti sei arreso: ecco la soluzione' : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
+    v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><div class="res ${p.solved ? 'win' : 'lose'}">${p.admin ? 'Vista admin: soluzione e indizi' : p.solved ? `Indovinato! +${p.points} punti` : p.gave_up ? 'Ti sei arreso: ecco la soluzione' : p.attempts.length ? 'Tentativi finiti: ecco la soluzione' : 'Quiz chiuso: ecco la soluzione'}</div>
       <div class="card" style="margin-top:1rem">${filmCard(d, p.title, d.notes ? `<p class="muted">${esc(d.notes)}</p>` : '')}</div>
-      <h2 style="margin:1.5rem 0 .6rem">Il tuo percorso</h2>${clap}
+      <h2 style="margin:1.5rem 0 .6rem">${p.admin ? 'Indizi' : 'Il tuo percorso'}</h2>${p.admin ? '' : clap}
       ${p.clues.map((c, i) => ticket(c, i, '', n)).join('')}
       ${attList(p.attempts, p.max_attempts, true)}`;
     wire();
@@ -266,11 +288,11 @@ async function puzzle(v, id, note = '', fresh = true) {
   const locked = Math.max(0, Math.min(p.total, p.max_attempts) - p.clues.length);
   v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><h2 class="pg">Che film è?</h2>${clap}
     ${p.clues.map((c, i) => ticket(c, i, fresh ? 'st' : i === p.clues.length - 1 ? 'new' : '', n)).join('')}
-    ${Array.from({ length: locked }, (_, i) => `<div class="tk lock"><div class="num"><span>Indizio</span><b>${p.clues.length + i + 1}</b></div><div class="tx">${LOCK} Si sblocca al prossimo errore</div></div>`).join('')}
-    ${attList(p.attempts, p.max_attempts, fresh)}
+    ${locked ? `<div class="tk lock"><div class="num">${LOCK}</div><div class="tx">Gli altri indizi si sbloccano al prossimo errore</div></div>` : ''}
     ${note}
     ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}
-    ${p.status === 'active' ? `<button class="btn give" id="giveup">Mi arrendo: mostrami la soluzione</button>` : ''}`;
+    ${p.status === 'active' ? `<button class="btn give" id="giveup">Mi arrendo: mostrami la soluzione</button>` : ''}
+    ${attList(p.attempts, p.max_attempts, fresh)}`;
   wire();
   const gu = document.getElementById('giveup');
   if (gu) {
@@ -316,8 +338,12 @@ async function archive(v) {
 
 async function board(v) {
   const { data } = await sb.from('leaderboard').select('*').order('points', { ascending: false });
-  v.innerHTML = `<h2 class="pg">Classifica</h2>` + (data?.length ? '<div class="card">' + data.map((r, i) =>
-    `<div class="lb"><span>${i + 1}. ${esc(r.name)} <span class="muted">${r.films} film</span></span><b class="pill">${r.points}</b></div>`).join('') + '</div>' : `<p class="muted">Nessun punto ancora. Il primo film indovinato apre la classifica.</p>`);
+  if (!data?.length) return v.innerHTML = `<h2 class="pg">Classifica</h2><p class="muted">Nessun punto ancora. Il primo film indovinato apre la classifica.</p>`;
+  const top = data.slice(0, 3), rest = data.slice(3), max = data[0].points || 1, isA = me.role === 'admin', ini = n => esc((n || '?').trim()[0]?.toUpperCase());
+  const pod = i => { const r = top[i]; return `<div class="pd p${i + 1}" data-u="${r.id}"><span class="av">${ini(r.name)}</span><b class="pn">${esc(r.name)}${r.id === me.id ? ' (tu)' : ''}</b><span class="pp">${r.points}</span><div class="step"><span>${i + 1}</span></div></div>`; };
+  const row = (r, i) => `<div class="rk ${r.id === me.id ? 'me' : ''}" style="--i:${i}" data-u="${r.id}"><span class="rn">${i + 4}</span><span class="av">${ini(r.name)}</span><div class="rt"><b>${esc(r.name)}${r.id === me.id ? ' <span class="chip">Tu</span>' : ''}</b><div class="bar"><i style="width:${Math.round(100 * r.points / max)}%"></i></div></div><b class="pts">${r.points}</b></div>`;
+  v.innerHTML = `<h2 class="pg">Classifica</h2><div class="podium">${[1, 0, 2].filter(i => top[i]).map(pod).join('')}</div>${rest.length ? `<div class="rks">${rest.map(row).join('')}</div>` : ''}`;
+  if (isA) v.querySelectorAll('[data-u]').forEach(el => { el.classList.add('tap'); el.tabIndex = 0; el.onclick = () => { tab = 'admin'; atab = 'users'; uid = el.dataset.u; uMid = null; render(); }; el.onkeydown = e => { if (e.key === 'Enter') el.click(); }; });
 }
 
 async function newFilm(v, done) {
@@ -534,10 +560,26 @@ async function userDetail(h, id) {
   const played = (ms || []).filter(m => has(at, m) || has(sv, m) || has(gv, m));
   const state = m => has(sv, m) ? [`Indovinato · ${sv.find(x => x.movie_id === m.id).points}`, 's-ok'] : has(gv, m) ? ['Arreso', 's-end'] : cnt(m) >= m.max_attempts ? ['Finito', 's-end'] : [`In corso ${cnt(m)}/${m.max_attempts}`, 's-go'];
   const row = (l, v) => `<div class="lb"><span>${l}</span><b>${v}</b></div>`;
+  const actions = u.id === me.id ? '<p class="muted">Questo sei tu.</p>' : `<button class="btn ghost" id="role" style="width:100%;margin-top:1rem">${u.role === 'admin' ? 'Declassa a player' : 'Promuovi ad admin'}</button>${u.role === 'admin' ? '<p class="muted">Per eliminare un admin, declassalo prima.</p>' : '<button class="btn give" id="deluser">Elimina utente</button>'}`;
   h.innerHTML = `<button class="btn ghost" id="bk">← Utenti</button>
-    <div class="card" style="margin-top:1rem"><h2>${esc(u.name)}</h2>${row('Email', esc(u.email))}${row('Ruolo', u.role === 'admin' ? 'Admin' : 'Player')}${row('Registrato il', dt(u.created_at))}${row('Ultimo accesso', dt(u.last_sign_in))}${row('Punti', u.points)}${row('Film indovinati', u.solved)}${row('Tentativi totali', u.attempts)}<small class="muted" style="overflow-wrap:anywhere">ID: ${u.id}</small></div>
+    <div class="card" style="margin-top:1rem"><h2>${esc(u.name)}</h2>${row('Email', esc(u.email))}${row('Ruolo', u.role === 'admin' ? 'Admin' : 'Player')}${row('Registrato il', dt(u.created_at))}${row('Ultimo accesso', dt(u.last_sign_in))}${row('Punti', u.points)}${row('Film indovinati', u.solved)}${row('Tentativi totali', u.attempts)}<small class="muted" style="overflow-wrap:anywhere">ID: ${u.id}</small>${actions}</div>
     <h2 style="margin:1.5rem 0 .6rem">Film giocati</h2>` + (played.length ? `<div class="grid">${played.map(m => { const [s, c] = state(m); return `<div class="fc" tabindex="0" role="button" data-m="${m.id}" aria-label="Film ${m.num}, ${s}"><b>Film ${m.num}</b>${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="" loading="lazy">` : '<div class="ph">—</div>'}<span class="chip ${c}">${s}</span></div>`; }).join('')}</div>` : '<p class="muted">Questo utente non ha ancora giocato.</p>');
   document.getElementById('bk').onclick = () => { uid = null; reload(); };
+  const ro = document.getElementById('role'), dl = document.getElementById('deluser');
+  if (ro) ro.onclick = async () => {
+    const { error } = await sb.rpc('admin_set_role', { p_user: id, p_role: u.role === 'admin' ? 'player' : 'admin' });
+    if (error) return toast(error.message);
+    toast(u.role === 'admin' ? 'Declassato a player' : 'Promosso ad admin'); userDetail(h, id);
+  };
+  if (dl) {
+    let armed = false;
+    dl.onclick = async () => {
+      if (!armed) { armed = true; dl.classList.add('armed'); dl.textContent = 'Conferma: elimina utente e tutti i suoi dati'; setTimeout(() => { armed = false; dl.classList.remove('armed'); dl.textContent = 'Elimina utente'; }, 4000); return; }
+      const { error } = await sb.rpc('admin_delete_user', { p_user: id });
+      if (error) return toast(error.message);
+      toast('Utente eliminato'); uid = null; reload();
+    };
+  }
   h.querySelectorAll('[data-m]').forEach(c => { c.onclick = () => { uMid = +c.dataset.m; reload(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
 }
 

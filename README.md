@@ -19,6 +19,8 @@ App web statica, gratuita da ospitare: **GitHub Pages** (frontend) + **Supabase*
 - Cerca il film su TMDB con suggerimenti; titolo, titoli alternativi e scheda arrivano da TMDB, si scrivono solo gli indizi.
 - Lista film con filtri per stato e ricerca; per ogni film: Modifica (indizi riordinabili, tentativi, note, programmazione), Bozza/Attiva, Concludi, Elimina (con annulla), Tentativi.
 - Tentativi per giocatore: azzera tentativi, accetta una risposta come corretta.
+- L'admin non partecipa al gioco: in Gioca e Archivio vede locandine, soluzione e indizi di ogni film.
+- **Gestione utenti**: promuovi o declassa admin ed elimina utenti (con tutti i loro dati).
 - **Utenti**: elenco di tutti gli iscritti con dati di registrazione (email, data, ultimo accesso), punti e film giocati; per ogni utente i film in card (3 per fila) con i suoi tentativi, da cui azzerare o accettare risposte.
 
 ## Architettura
@@ -101,6 +103,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 | `tmdb_search / tmdb_preview / tmdb_frames / create_movie` | Ricerca, anteprima, fotogrammi candidati e creazione del quiz (solo admin) |
 | `tmdb_suggest(testo)` | Suggerimenti per i player mentre scrivono |
 | `admin_reset / admin_accept` | Azzera tentativi e resa di un giocatore; accetta una risposta come corretta |
+| `admin_set_role / admin_delete_user` | Promuove/declassa un utente; elimina un utente e i suoi dati (solo admin, non su se stessi) |
 | `admin_users()` | Elenco utenti con email e date da `auth.users` (solo admin) |
 | `ping()` | Piccola lettura per tenere attivo il progetto |
 | vista `leaderboard` | Somma dei punti per utente |
@@ -122,7 +125,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 4. Registrati e diventa admin: `update profiles set role='admin' where id=(select id from auth.users where email='tua@email.it');`
 5. Facoltativo: segreti GitHub `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_DB_URL` (Session pooler), `BACKUP_PASSPHRASE` per ping e backup.
 
-Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine) → v7 (fotogrammi negli indizi) → v8 (resa sempre disponibile) → v9 (vista Utenti), più l'aggiornamento dei nomi romanizzati.
+Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine) → v7 (fotogrammi negli indizi) → v8 (resa sempre disponibile) → v9 (vista Utenti) → v10 (archivio completo per l'admin) → v11 (ruoli ed eliminazione utenti), più l'aggiornamento dei nomi romanizzati.
 
 ## Limiti noti
 
