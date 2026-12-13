@@ -11,6 +11,7 @@ App web statica, gratuita da ospitare: **GitHub Pages** (frontend) + **Supabase*
 - **Gioca**: card dei quiz attivi (numero, locandina nascosta fino a fine quiz, data e stato).
 - Un solo indizio all'inizio; ogni risposta sbagliata ne sblocca uno. Suggerimenti TMDB mentre si scrive la risposta.
 - **Mi arrendo** disponibile dopo 5 tentativi (nessun punto).
+- Dal 6° indizio compaiono fotogrammi del film (toccali per ingrandirli).
 - A fine quiz si apre la scheda del film (locandina, regia, cast, trama, note) e il percorso fatto.
 - **Archivio** a griglia, **Classifica** in diretta, **Regole** con il punteggio.
 
@@ -75,7 +76,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 | `profiles` | Un profilo per utente: nome, ruolo (`admin` / `player`) |
 | `movies` | Quiz: `num` progressivo, `status` (`draft`, `scheduled`, `active`, `closed`), `tmdb_id`, `max_attempts` (default 10), `publish_at`, `created_at` |
 | `movie_answers` | Titolo corretto e alias accettati (**solo admin**) |
-| `movie_clues` | Indizi con `position` (**solo admin**) |
+| `movie_clues` | Indizi con `position` e `kind` (`text` oppure `image`, per i fotogrammi) (**solo admin**) |
 | `movie_details` | Scheda: anno, durata, generi, regia, cast, trama, locandina, note |
 | `attempts` | Tentativi: utente, testo, esito |
 | `solves` | Film indovinati: tentativi usati e punti (una riga per utente e film) |
@@ -96,7 +97,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 | `activate_due()` | Attiva i quiz programmati arrivati all'orario (chiamata dal sito) |
 | `archive_list()` | Archivio con locandine mostrate solo se il film è concluso per l'utente |
 | `tmdb_get / tmdb_movie / tmdb_latin` | Chiamate interne a TMDB: scheda, alias e nomi romanizzati |
-| `tmdb_search / tmdb_preview / create_movie` | Ricerca, anteprima e creazione del quiz (solo admin) |
+| `tmdb_search / tmdb_preview / tmdb_frames / create_movie` | Ricerca, anteprima, fotogrammi candidati e creazione del quiz (solo admin) |
 | `tmdb_suggest(testo)` | Suggerimenti per i player mentre scrivono |
 | `admin_reset / admin_accept` | Azzera tentativi e resa di un giocatore; accetta una risposta come corretta |
 | `ping()` | Piccola lettura per tenere attivo il progetto |
@@ -119,7 +120,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 4. Registrati e diventa admin: `update profiles set role='admin' where id=(select id from auth.users where email='tua@email.it');`
 5. Facoltativo: segreti GitHub `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_DB_URL` (Session pooler), `BACKUP_PASSPHRASE` per ping e backup.
 
-Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine), più l'aggiornamento dei nomi romanizzati.
+Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine) → v7 (fotogrammi negli indizi), più l'aggiornamento dei nomi romanizzati.
 
 ## Limiti noti
 
