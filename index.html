@@ -162,6 +162,15 @@ label{font-weight:700;font-size:.9rem}
 .bar i{display:block;height:100%;background:var(--blue);border-radius:99px;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
 @keyframes grow{from{width:0}}
 .pts{font:400 1.1rem 'Bowlby One',sans-serif}
+.mine{position:sticky;top:.5rem;z-index:5;display:flex;align-items:center;gap:.8rem;background:var(--ink);color:var(--bg);border-radius:12px;padding:.6rem .9rem;margin-bottom:1rem;box-shadow:4px 4px 0 var(--blue);animation:reveal .5s cubic-bezier(.2,.8,.2,1) both}
+.mine .sub{color:#fff;font-size:.9rem}
+.rk{animation-delay:calc(min(var(--i), 12) * 40ms)}
+.rn{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 .85rem 'DM Sans',sans-serif;border:2px solid var(--ink);background:#fff;color:var(--ink)}
+.rn.r1{background:var(--blue);color:#fff}.rn.r2{background:var(--ink);color:var(--bg)}.rn.r3{background:var(--pink);color:#fff}
+.mine .rn{border-color:var(--bg)}
+.rp{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+.rp small{font-size:.72rem}
+.rk:has(.rn.r1){border-color:var(--blue)}
 </style>
 </head>
 <body>
@@ -243,7 +252,7 @@ async function play(v) {
     sb.from('attempts').select('movie_id').eq('user_id', me.id),
     sb.from('solves').select('movie_id,points').eq('user_id', me.id),
     sb.from('giveups').select('movie_id').eq('user_id', me.id),
-    sb.rpc('archive_list')]);
+    posters()]);
   if (!ms?.length) return v.innerHTML = `<h2 class="pg">Nessun quiz attivo</h2><p class="muted">Torna presto: il prossimo film è in arrivo.</p>`;
   const state = m => {
     if (me.role === 'admin') return ['Attivo', 's-go'];
@@ -328,8 +337,14 @@ async function puzzle(v, id, note = '', fresh = true) {
   }
 }
 
+async function posters() {
+  if (me.role !== 'admin') return sb.rpc('archive_list');
+  const r = await sb.from('movies').select('id,num,status,movie_details(poster_url)').in('status', ['active', 'closed']).order('num', { ascending: false });
+  return { error: r.error, data: (r.data || []).map(m => ({ id: m.id, num: m.num, status: m.status, poster: m.movie_details?.poster_url })) };
+}
+
 async function archive(v) {
-  const { data: ms, error } = await sb.rpc('archive_list');
+  const { data: ms, error } = await posters();
   if (error) return v.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
   if (!ms?.length) return v.innerHTML = `<h2 class="pg">Archivio vuoto</h2><p class="muted">I film già giocati compariranno qui.</p>`;
   v.innerHTML = `<h2 class="pg">Archivio</h2><div class="grid">${ms.map(m => `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}"><b>Film ${m.num}</b>${m.poster ? `<img src="${esc(m.poster)}" alt="Locandina del film ${m.num}" loading="lazy">` : '<div class="ph">?</div>'}</div>`).join('')}</div>`;
@@ -339,11 +354,21 @@ async function archive(v) {
 async function board(v) {
   const { data } = await sb.from('leaderboard').select('*').order('points', { ascending: false });
   if (!data?.length) return v.innerHTML = `<h2 class="pg">Classifica</h2><p class="muted">Nessun punto ancora. Il primo film indovinato apre la classifica.</p>`;
-  const top = data.slice(0, 3), rest = data.slice(3), max = data[0].points || 1, isA = me.role === 'admin', ini = n => esc((n || '?').trim()[0]?.toUpperCase());
-  const pod = i => { const r = top[i]; return `<div class="pd p${i + 1}" data-u="${r.id}"><span class="av">${ini(r.name)}</span><b class="pn">${esc(r.name)}${r.id === me.id ? ' (tu)' : ''}</b><span class="pp">${r.points}</span><div class="step"><span>${i + 1}</span></div></div>`; };
-  const row = (r, i) => `<div class="rk ${r.id === me.id ? 'me' : ''}" style="--i:${i}" data-u="${r.id}"><span class="rn">${i + 4}</span><span class="av">${ini(r.name)}</span><div class="rt"><b>${esc(r.name)}${r.id === me.id ? ' <span class="chip">Tu</span>' : ''}</b><div class="bar"><i style="width:${Math.round(100 * r.points / max)}%"></i></div></div><b class="pts">${r.points}</b></div>`;
-  v.innerHTML = `<h2 class="pg">Classifica</h2><div class="podium">${[1, 0, 2].filter(i => top[i]).map(pod).join('')}</div>${rest.length ? `<div class="rks">${rest.map(row).join('')}</div>` : ''}`;
-  if (isA) v.querySelectorAll('[data-u]').forEach(el => { el.classList.add('tap'); el.tabIndex = 0; el.onclick = () => { tab = 'admin'; atab = 'users'; uid = el.dataset.u; uMid = null; render(); }; el.onkeydown = e => { if (e.key === 'Enter') el.click(); }; });
+  const max = data[0].points || 1, isA = me.role === 'admin', ini = n => esc((n || '?').trim()[0]?.toUpperCase());
+  data.forEach((r, i) => r.rank = i && data[i - 1].points === r.points ? data[i - 1].rank : i + 1);
+  const mine = data.find(r => r.id === me.id);
+  let shown = 10, q = '';
+  v.innerHTML = `<h2 class="pg">Classifica</h2>${mine ? `<div class="mine"><span class="rn r${Math.min(mine.rank, 4)}">${mine.rank}</span><div><b>La tua posizione</b><div class="sub">${mine.points} punti · ${mine.films} film</div></div></div>` : ''}${data.length > 10 ? '<input id="bq" placeholder="Cerca giocatore" aria-label="Cerca giocatore" autocomplete="off">' : ''}<div id="bl"></div><div id="bm"></div>`;
+  const row = (r, i) => `<div class="rk ${r.id === me.id ? 'me' : ''}" style="--i:${i}" data-u="${r.id}"><span class="rn r${Math.min(r.rank, 4)}">${r.rank}</span><span class="av">${ini(r.name)}</span><div class="rt"><b>${esc(r.name)}${r.id === me.id ? ' <span class="chip">Tu</span>' : ''}</b><div class="bar"><i style="width:${Math.round(100 * r.points / max)}%"></i></div></div><div class="rp"><b class="pts">${r.points}</b><small class="muted">${r.films} film</small></div></div>`;
+  const draw = () => {
+    const list = q ? data.filter(r => (r.name || '').toLowerCase().includes(q)) : data, vis = q ? list : list.slice(0, shown);
+    document.getElementById('bl').innerHTML = vis.map(row).join('') || '<p class="muted">Nessun giocatore trovato.</p>';
+    document.getElementById('bm').innerHTML = !q && list.length > shown ? `<button class="btn ghost" id="more" style="width:100%;margin-top:.8rem">Mostra altri ${Math.min(10, list.length - shown)}</button>` : '';
+    const mo = document.getElementById('more'); if (mo) mo.onclick = () => { shown += 10; draw(); };
+    if (isA) v.querySelectorAll('#bl [data-u]').forEach(el => { el.classList.add('tap'); el.tabIndex = 0; el.onclick = () => { tab = 'admin'; atab = 'users'; uid = el.dataset.u; uMid = null; render(); }; el.onkeydown = e => { if (e.key === 'Enter') el.click(); }; });
+  };
+  const bq = document.getElementById('bq'); if (bq) bq.oninput = () => { q = bq.value.trim().toLowerCase(); draw(); };
+  draw();
 }
 
 async function newFilm(v, done) {
