@@ -130,6 +130,17 @@ label{font-weight:700;font-size:.9rem}
 .mc .acts{display:flex;flex-direction:column;gap:.4rem}
 .mc .acts .btn{flex:1;width:100%;padding:.3rem .4rem;font-size:.9rem}
 .btn.del{color:var(--bad);border-color:var(--bad)}
+.tk.img{flex-direction:column}
+.tk.img .num{width:auto;flex-direction:row;gap:.5rem;border-right:0;border-bottom:3px dashed var(--ink);padding:.3rem .8rem;justify-content:flex-start}
+.tk.img .tx{padding:0;align-self:stretch}
+.frame{width:100%;display:block;cursor:zoom-in}
+.zoom{position:fixed;inset:0;background:rgba(0,0,0,.92);display:grid;place-items:center;z-index:20;padding:1rem}
+.zoom img{max-width:100%;max-height:100%;border-radius:8px}
+.frames{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin:.5rem 0 .75rem}
+.fr{position:relative;padding:0;border:3px solid var(--ink);border-radius:6px;background:#fff;cursor:pointer;overflow:hidden;aspect-ratio:16/9}
+.fr img{width:100%;height:100%;object-fit:cover;display:block}
+.fr.on{border-color:var(--blue);box-shadow:3px 3px 0 var(--blue)}
+.fk{position:absolute;top:4px;left:4px;background:var(--blue);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font:700 .8rem 'DM Sans',sans-serif}
 </style>
 </head>
 <body>
@@ -281,7 +292,7 @@ async function puzzle(v, id, note = '', fresh = true) {
       timer = setTimeout(async () => {
         const { data } = await sb.rpc('tmdb_suggest', { p_query: g.value.trim() });
         sg.innerHTML = (data || []).map(f => `<div class="sug" tabindex="0" data-f="${f.id}" data-t="${esc(f.title)}">${f.poster ? `<img src="${esc(f.poster)}" alt="">` : ''}<span>${esc(f.title)} ${f.year ? `(${esc(f.year)})` : ''}</span></div>`).join('');
-        sg.querySelectorAll('.sug').forEach(s => { s.onclick = () => { picked = +s.dataset.f; g.value = s.dataset.t; sg.innerHTML = ''; g.focus(); }; s.onkeydown = e => { if (e.key === 'Enter') s.click(); }; });
+        sg.querySelectorAll('.sug').forEach(s => { s.onclick = () => { picked = +s.dataset.f; g.value = s.dataset.t; sg.innerHTML = ''; g.blur(); }; s.onkeydown = e => { if (e.key === 'Enter') s.click(); }; });
       }, 450);
     };
     const go = async () => {
@@ -331,15 +342,17 @@ async function newFilm(v, done) {
     const { data: d, error } = await sb.rpc('tmdb_preview', { p_id: id });
     if (error) return $('form').innerHTML = note(error.message);
     $('form').innerHTML = `<div class="card">${filmCard(d, d.title, `<p class="muted"><b>Titoli accettati:</b> ${d.aliases.map(a => esc(a)).join(' · ')}</p>`)}</div>
-      <label for="cl">Indizi, uno per riga, dal più vago al più chiaro</label><textarea id="cl"></textarea>
+      <label for="cl">Indizi di testo, uno per riga (consigliati 5: i fotogrammi sono gli indizi 6-10)</label><textarea id="cl"></textarea>
       <label for="mx">Tentativi massimi</label><input id="mx" type="number" value="10" min="1" max="10">
       <label for="no">Note tue (visibili a chi indovina)</label><textarea id="no"></textarea>
-      <button class="btn" id="save">Salva come bozza</button><div id="m"></div>`;
+      <div id="fp"></div><button class="btn" id="save">Salva come bozza</button><div id="m"></div>`;
+    const fsel = []; framePicker($('fp'), id, fsel, true);
     $('save').onclick = async () => {
       const clues = $('cl').value.split('\n').map(s => s.trim()).filter(Boolean);
       if (!clues.length) return $('m').innerHTML = note('Serve almeno un indizio.');
       $('save').disabled = true;
-      const { error: e } = await sb.rpc('create_movie', { p_tmdb_id: id, p_clues: clues, p_max: +$('mx').value || 10, p_notes: $('no').value });
+      const { data: mid, error: e } = await sb.rpc('create_movie', { p_tmdb_id: id, p_clues: clues, p_max: +$('mx').value || 10, p_notes: $('no').value });
+      if (!e && fsel.length) await sb.from('movie_clues').insert(fsel.map((content, i) => ({ movie_id: mid, position: clues.length + i + 1, kind: 'image', content })));
       if (e) { $('m').innerHTML = note(e.message); $('save').disabled = false; } else done();
     };
   };
@@ -351,7 +364,37 @@ async function newFilm(v, done) {
 const LOCK = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-2px"><path fill="currentColor" d="M17 9V7a5 5 0 0 0-10 0v2H5v12h14V9h-2zM9 7a3 3 0 0 1 6 0v2H9V7z"/></svg>';
 // Scala di blu dal più chiaro (primo indizio) al più scuro (ultimo). Per cambiare tonalità modifica 231 (0-360).
 const shade = (i, n) => { const l = n > 1 ? 90 - 60 * Math.min(i / (n - 1), 1) : 70; return `background:hsl(231 95% ${l}%);color:${l >= 58 ? '#111' : '#fff'}`; };
-const ticket = (c, i, cls, n) => `<div class="tk ${cls}" style="--i:${i}"><div class="num" style="${shade(i, n)}"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${esc(c)}</div></div>`;
+const ticket = (c, i, cls, n) => {
+  const o = typeof c === 'string' ? { kind: 'text', content: c } : c, img = o.kind === 'image';
+  return `<div class="tk ${img ? 'img' : ''} ${cls}" style="--i:${i}"><div class="num" style="${shade(i, n)}"><span>Indizio</span><b>${i + 1}</b></div><div class="tx">${img ? `<img class="frame" src="${esc(o.content)}" alt="Fotogramma del film" loading="lazy" onclick="zoom(this.src)">` : esc(o.content)}</div></div>`;
+};
+function zoom(src) { const o = document.createElement('div'), im = document.createElement('img'); o.className = 'zoom'; im.src = src; o.append(im); o.onclick = () => o.remove(); document.body.append(o); }
+const frameCache = {};
+async function framePicker(host, tmdbId, sel, auto) {
+  if (tmdbId && !frameCache[tmdbId]) {
+    host.innerHTML = '<p class="muted">Cerco i fotogrammi su TMDB…</p>';
+    const { data, error } = await sb.rpc('tmdb_frames', { p_id: tmdbId });
+    if (error) toast(error.message);
+    frameCache[tmdbId] = data || [];
+  }
+  const cand = tmdbId ? frameCache[tmdbId].slice() : [];
+  if (auto && !sel.length) sel.push(...cand.slice(0, 5).map(c => c.url));
+  sel.filter(u => !cand.some(c => c.url === u)).forEach(u => cand.unshift({ url: u, thumb: u }));
+  const draw = () => {
+    host.innerHTML = `<label>Fotogrammi, indizi dal 6 al 10: ${sel.length}/5</label><p class="muted">Tocca per scegliere (max 5): l'ordine di scelta è l'ordine degli indizi.</p>
+      <div class="frames">${cand.map(c => { const k = sel.indexOf(c.url); return `<button type="button" class="fr ${k >= 0 ? 'on' : ''}" data-u="${esc(c.url)}"><img src="${esc(c.thumb)}" alt="" loading="lazy">${k >= 0 ? `<span class="fk">${k + 1}</span>` : ''}</button>`; }).join('') || '<p class="muted">Nessun fotogramma trovato: incolla un link qui sotto.</p>'}</div>
+      <div class="row"><input id="fu" placeholder="Oppure incolla il link di un'immagine"><button type="button" class="btn ghost" id="fa">Aggiungi</button></div>`;
+    host.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const u = b.dataset.u, k = sel.indexOf(u); if (k >= 0) sel.splice(k, 1); else if (sel.length < 5) sel.push(u); else toast('Massimo 5 fotogrammi'); draw(); });
+    host.querySelector('#fa').onclick = () => {
+      const u = host.querySelector('#fu').value.trim();
+      if (!/^https:\/\//.test(u)) return toast('Serve un link che inizi con https://');
+      if (sel.length >= 5) return toast('Massimo 5 fotogrammi');
+      if (!cand.some(c => c.url === u)) cand.unshift({ url: u, thumb: u });
+      sel.push(u); draw();
+    };
+  };
+  draw();
+}
 
 function rules(v) {
   const pts = [0, 1, 2, 3, 4].map(n => Math.max(100 - 20 * n, 20));
@@ -359,7 +402,7 @@ function rules(v) {
   <div class="card"><h2>Come si gioca</h2><ol>
     <li>Ogni quiz è un film che Pasquale ha visto nei giorni scorsi: devi indovinarlo.</li>
     <li>All'inizio vedi un solo indizio, il più vago.</li>
-    <li>Ogni risposta sbagliata sblocca un indizio più chiaro.</li>
+    <li>Ogni risposta sbagliata sblocca un indizio più chiaro. Dal 6° indizio compaiono dei fotogrammi del film: toccali per ingrandirli.</li>
     <li>I tentativi sono limitati (di solito 10) e li conta il ciak in alto.</li>
     <li>Dopo 5 tentativi sbagliati puoi arrenderti: vedi subito la soluzione, ma quel film non ti dà punti.</li>
     <li>Quando indovini, finisci i tentativi o ti arrendi, si apre la scheda del film.</li></ol></div>
@@ -427,28 +470,30 @@ async function filmList(h) {
 
 async function editor(h, id) {
   const [{ data: m }, { data: cl }, { data: dt }] = await Promise.all([
-    sb.from('movies').select('id,num,status,max_attempts,publish_at,movie_answers(title)').eq('id', id).single(),
-    sb.from('movie_clues').select('content').eq('movie_id', id).order('position'),
+    sb.from('movies').select('id,num,status,max_attempts,publish_at,tmdb_id,movie_answers(title)').eq('id', id).single(),
+    sb.from('movie_clues').select('content,kind').eq('movie_id', id).order('position'),
     sb.from('movie_details').select('notes').eq('movie_id', id).single()]);
-  let clues = (cl || []).map(c => c.content);
+  let clues = (cl || []).filter(c => c.kind !== 'image').map(c => c.content);
+  const fsel = (cl || []).filter(c => c.kind === 'image').map(c => c.content);
   const $ = i => document.getElementById(i), sync = () => h.querySelectorAll('[data-c]').forEach(i => clues[+i.dataset.c] = i.value);
   const draw = () => {
     h.innerHTML = `<button class="btn ghost" id="bk">← Film</button><h2 style="margin-top:1rem">Film ${m.num}: ${esc(m.movie_answers?.title)}</h2>
     <label>Indizi, dal più vago al più chiaro</label>${clues.map((c, i) => `<div class="row" style="margin-bottom:.5rem"><input data-c="${i}" value="${esc(c)}" aria-label="Indizio ${i + 1}"><button class="btn ghost" data-m="${i}:-1" aria-label="Sposta su">↑</button><button class="btn ghost" data-m="${i}:1" aria-label="Sposta giù">↓</button><button class="btn ghost" data-x="${i}" aria-label="Elimina indizio">✕</button></div>`).join('')}
-    <button class="btn ghost" id="add">+ Indizio</button>
+    <button class="btn ghost" id="add">+ Indizio</button><div id="fp" style="margin-top:1rem"></div>
     <label for="mx" style="display:block;margin-top:1rem">Tentativi massimi</label><input id="mx" type="number" min="1" max="10" value="${m.max_attempts}">
     <label for="no">Note</label><textarea id="no">${esc(dt?.notes)}</textarea>
     <label for="pa">Programma l'uscita (lascia vuoto per non programmare)</label><input id="pa" type="datetime-local" value="${m.publish_at ? toLocal(m.publish_at) : ''}">
     <div style="display:flex;gap:.5rem;flex-wrap:wrap"><button class="btn" id="sv">Salva</button><button class="btn ghost" id="pv">Anteprima player</button></div><div id="pw" style="margin-top:1rem"></div>`;
+    framePicker($('fp'), m.tmdb_id, fsel, false);
     $('bk').onclick = () => { editId = null; reload(); };
     $('add').onclick = () => { sync(); clues.push(''); draw(); };
     h.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { sync(); const [i, d] = b.dataset.m.split(':').map(Number), j = i + d; if (j < 0 || j >= clues.length) return; [clues[i], clues[j]] = [clues[j], clues[i]]; draw(); });
     h.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { sync(); clues.splice(+b.dataset.x, 1); draw(); });
-    $('pv').onclick = () => { sync(); const cs = clues.filter(c => c.trim()); $('pw').innerHTML = cs.map((c, i) => ticket(c, i, '', cs.length)).join(''); };
+    $('pv').onclick = () => { sync(); const all = [...clues.filter(c => c.trim()).map(c => ({ kind: 'text', content: c })), ...fsel.map(u => ({ kind: 'image', content: u }))]; $('pw').innerHTML = all.map((c, i) => ticket(c, i, '', all.length)).join(''); };
     $('sv').onclick = async () => {
       sync(); const cs = clues.map(s => s.trim()).filter(Boolean); if (!cs.length) return toast('Serve almeno un indizio');
       await sb.from('movie_clues').delete().eq('movie_id', id);
-      const { error } = await sb.from('movie_clues').insert(cs.map((content, i) => ({ movie_id: id, position: i + 1, content })));
+      const { error } = await sb.from('movie_clues').insert([...cs.map((content, i) => ({ movie_id: id, position: i + 1, kind: 'text', content })), ...fsel.map((content, i) => ({ movie_id: id, position: cs.length + i + 1, kind: 'image', content }))]);
       if (error) return toast(error.message);
       await sb.from('movie_details').update({ notes: $('no').value.trim() || null }).eq('movie_id', id);
       const up = { max_attempts: +$('mx').value || 10 }, pa = $('pa').value;
