@@ -121,6 +121,15 @@ label{font-weight:700;font-size:.9rem}
 .fc .sm{font-size:.72rem}
 .fc .chip{align-self:center;font-size:.7rem;padding:.1rem .4rem;text-align:center;white-space:normal}
 .chip.s-ok{background:var(--ok);color:#fff}.chip.s-go{background:var(--blue);color:#fff}.chip.s-end{background:var(--ink);color:var(--bg)}
+.grid.g2{grid-template-columns:repeat(2,1fr);gap:1rem}
+.g2 .fc{padding:.6rem;gap:.5rem;box-shadow:5px 5px 0 var(--ink)}
+.g2 .fc b{font-size:1rem}.g2 .fc .ph{font-size:2.5rem}.g2 .fc .sm{font-size:.8rem}.g2 .fc .chip{font-size:.78rem}
+.mc{display:block;padding:.8rem}
+.mc .mh{margin-bottom:.7rem}
+.mc .mb{display:grid;grid-template-columns:1fr 1fr;gap:.9rem;align-items:stretch}
+.mc .acts{display:flex;flex-direction:column;gap:.4rem}
+.mc .acts .btn{flex:1;width:100%;padding:.3rem .4rem;font-size:.9rem}
+.btn.del{color:var(--bad);border-color:var(--bad)}
 </style>
 </head>
 <body>
@@ -162,7 +171,7 @@ async function boot() {
 const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" class="logo" aria-hidden="true"><defs><clipPath id="cs"><rect x="6" y="11" width="52" height="12" rx="2"/></clipPath></defs><rect x="6" y="25" width="52" height="33" rx="4" fill="#111" stroke="#FFD23F" stroke-width="2.5"/><path d="M25 33v17l16-8.5z" fill="#C2185B" stroke="#FFD23F" stroke-width="1.5" stroke-linejoin="round"/><g transform="rotate(-10 10 25)"><rect x="6" y="11" width="52" height="12" rx="2" fill="#fff"/><path clip-path="url(#cs)" fill="#111" d="M10 11h8l-10 12h-8zM26 11h8l-10 12h-8zM42 11h8l-10 12h-8zM58 11h8l-10 12h-8z"/><rect x="6" y="11" width="52" height="12" rx="2" fill="none" stroke="#FFD23F" stroke-width="2.5"/></g><circle cx="10" cy="25" r="2.5" fill="#FFD23F" stroke="#111" stroke-width="1"/></svg>`;
 
 function marq(sub) {
-  return `<div class="marq ${sub ? '' : 'sm'}"><span class="tag">Oggi in sala</span><div class="in">${LOGO}<h1>Paxdle</h1>${sub ? `<p>${sub}</p>` : ''}</div></div>`;
+  return `<div class="marq ${sub ? '' : 'sm'}"><div class="in">${LOGO}<h1>Paxdle</h1>${sub ? `<p>${sub}</p>` : ''}</div></div>`;
 }
 
 function login(mode = 'in') {
@@ -210,7 +219,7 @@ async function play(v) {
     if (n >= m.max_attempts || (gv || []).some(x => x.movie_id === m.id)) return ['Finito', 's-end'];
     return n ? [`In corso ${n}/${m.max_attempts}`, 's-go'] : ['Da giocare', ''];
   };
-  v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p><div class="grid">${ms.map(m => {
+  v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p><div class="grid g2">${ms.map(m => {
     const [s, c] = state(m), p = (ar || []).find(x => x.id === m.id)?.poster;
     return `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}, ${s}"><b>Film ${m.num}</b>${p ? `<img src="${esc(p)}" alt="" loading="lazy">` : '<div class="ph">?</div>'}<span class="muted sm">${fmt(m.created_at)}</span><span class="chip ${c}">${s}</span></div>`;
   }).join('')}</div>`;
@@ -380,11 +389,11 @@ function confetti() {
 }
 
 async function admin(v) {
-  const T = [['film', 'Film'], ['new', '+ Nuovo'], ['att', 'Tentativi']];
+  const T = [['film', 'Film'], ['new', '+ Nuovo']];
   v.innerHTML = `<h2 class="pg">Admin</h2><div class="atabs">${T.map(([k, l]) => `<button class="btn ${atab === k ? '' : 'ghost'}" data-a="${k}">${l}</button>`).join('')}</div><div id="ad"></div>`;
   v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { atab = b.dataset.a; editId = null; attId = null; reload(); });
   const h = document.getElementById('ad');
-  if (atab === 'att') return attempts(h);
+  if (attId) return attDetail(h, attId);
   if (atab === 'new') return newFilm(h, () => { atab = 'film'; afilter = 'draft'; toast('Bozza creata'); reload(); });
   editId ? editor(h, editId) : filmList(h);
 }
@@ -396,13 +405,14 @@ async function filmList(h) {
   const cnt = k => ms.filter(m => k === 'all' || m.status === k).length;
   h.innerHTML = `<div class="chips">${F.map(([k, l]) => `<button class="chip ${afilter === k ? 'on' : ''}" data-k="${k}">${l} · ${cnt(k)}</button>`).join('')}</div>
     <input id="fq" placeholder="Filtra per titolo" aria-label="Filtra per titolo" autocomplete="off" value="${esc(afq)}"><div id="fl"></div>`;
-  const card = m => `<div class="card mc"><div class="pst">${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="Locandina di ${esc(m.movie_answers?.title)}">` : '<div class="ph">—</div>'}</div>
-    <div class="inf"><div><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${ST[m.status]}</span><div class="tt">${esc(m.movie_answers?.title)}</div>${m.status === 'scheduled' && m.publish_at ? `<div class="muted">Esce il ${new Date(m.publish_at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' })}</div>` : ''}</div>
-    <div class="acts"><button class="btn ghost" data-e="${m.id}">Modifica</button>${['draft', 'active', 'closed'].filter(s => s !== m.status).map(s => `<button class="btn ghost" data-s="${s}" data-id="${m.id}">${{ draft: 'Bozza', active: 'Attiva', closed: 'Chiudi' }[s]}</button>`).join('')}<button class="btn ghost" data-d="${m.id}">Elimina</button></div></div></div>`;
+  const card = m => `<div class="card mc"><div class="mh"><b>Film ${m.num}</b> <span class="muted">· ${fmt(m.created_at)}</span> <span class="chip">${ST[m.status]}</span><div class="tt">${esc(m.movie_answers?.title)}</div>${m.status === 'scheduled' && m.publish_at ? `<div class="muted">Esce il ${new Date(m.publish_at).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' })}</div>` : ''}</div>
+    <div class="mb"><div class="pst">${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="Locandina di ${esc(m.movie_answers?.title)}">` : '<div class="ph">—</div>'}</div>
+    <div class="acts"><button class="btn ghost" data-e="${m.id}">Modifica</button><button class="btn ghost" data-s="${m.status === 'active' ? 'draft' : 'active'}" data-id="${m.id}">${m.status === 'active' ? 'Bozza' : 'Attiva'}</button><button class="btn ghost" data-s="closed" data-id="${m.id}" ${m.status === 'closed' ? 'disabled' : ''}>Concludi</button><button class="btn ghost del" data-d="${m.id}">Elimina</button><button class="btn ghost" data-t="${m.id}">Tentativi</button></div></div></div>`;
   const draw = () => {
     const fl = document.getElementById('fl'), q = afq.trim().toLowerCase();
     fl.innerHTML = ms.filter(m => (afilter === 'all' || m.status === afilter) && (m.movie_answers?.title || '').toLowerCase().includes(q)).map(card).join('') || '<p class="muted">Nessun film in questa vista.</p>';
     fl.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { editId = +b.dataset.e; reload(); });
+    fl.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { attId = +b.dataset.t; reload(); });
     fl.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { await sb.from('movies').update({ status: b.dataset.s, publish_at: null }).eq('id', b.dataset.id); filmList(h); });
     fl.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
       const id = +b.dataset.d; let undone = false; hidden.add(id); filmList(h);
@@ -450,13 +460,6 @@ async function editor(h, id) {
   draw();
 }
 
-async function attempts(h) {
-  if (attId) return attDetail(h, attId);
-  const { data: ms } = await sb.from('movies').select('id,num,status,movie_details(poster_url)').neq('status', 'draft').order('num', { ascending: false });
-  h.innerHTML = (ms || []).length ? `<div class="grid">${ms.map(m => `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}"><b>Film ${m.num}</b>${m.movie_details?.poster_url ? `<img src="${esc(m.movie_details.poster_url)}" alt="" loading="lazy">` : '<div class="ph">—</div>'}<span class="chip">${ST[m.status]}</span></div>`).join('')}</div>` : '<p class="muted">Nessun film pubblicato.</p>';
-  h.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { attId = +c.dataset.id; attempts(h); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
-}
-
 async function attDetail(h, mid) {
   const [{ data: m }, { data: at }, { data: gv }] = await Promise.all([
     sb.from('movies').select('num,movie_answers(title)').eq('id', mid).single(),
@@ -466,7 +469,7 @@ async function attDetail(h, mid) {
   const when = d => new Date(d).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
   h.innerHTML = `<button class="btn ghost" id="bk">← Film</button><h2 style="margin:1rem 0 .4rem">Film ${m.num}: ${esc(m.movie_answers?.title)}</h2>` +
     (Object.entries(by).map(([u, g]) => `<div class="att"><b class="at-h"><span>${esc(g.name)} ${(gv || []).some(x => x.user_id === u) ? '<span class="chip s-end">Arreso</span>' : ''}</span><button class="chip" data-r="${u}">Azzera tentativi</button></b>${g.list.map((a, i) => `<div class="ar"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}<br><small class="muted">${when(a.created_at)}</small></span>${a.is_correct ? '' : `<button class="chip" data-ok="${a.id}">Accetta</button>`}<span class="as ${a.is_correct ? 'ok' : 'ko'}" role="img" aria-label="${a.is_correct ? 'Corretto' : 'Sbagliato'}">${a.is_correct ? '✓' : '✗'}</span></div>`).join('')}</div>`).join('') || '<p class="muted">Nessun tentativo per questo film.</p>');
-  document.getElementById('bk').onclick = () => { attId = null; attempts(h); };
+  document.getElementById('bk').onclick = () => { attId = null; reload(); };
   h.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await sb.rpc('admin_reset', { p_movie_id: mid, p_user_id: b.dataset.r }); toast('Tentativi azzerati'); attDetail(h, mid); });
   h.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { await sb.rpc('admin_accept', { p_attempt_id: +b.dataset.ok }); toast('Risposta accettata'); attDetail(h, mid); });
 }
