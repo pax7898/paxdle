@@ -19,6 +19,7 @@ App web statica, gratuita da ospitare: **GitHub Pages** (frontend) + **Supabase*
 - Cerca il film su TMDB con suggerimenti; titolo, titoli alternativi e scheda arrivano da TMDB, si scrivono solo gli indizi.
 - Lista film con filtri per stato e ricerca; per ogni film: Modifica (indizi riordinabili, tentativi, note, programmazione), Bozza/Attiva, Concludi, Elimina (con annulla), Tentativi.
 - Tentativi per giocatore: azzera tentativi, accetta una risposta come corretta.
+- **Utenti**: elenco di tutti gli iscritti con dati di registrazione (email, data, ultimo accesso), punti e film giocati; per ogni utente i film in card (3 per fila) con i suoi tentativi, da cui azzerare o accettare risposte.
 
 ## Architettura
 
@@ -64,7 +65,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 | Accesso | `boot()` legge la sessione e il profilo; `login()` gestisce accesso e registrazione (con codice di invito); un canale Realtime avvisa quando qualcuno indovina |
 | Navigazione | `render()` disegna insegna e menu e smista tra `play`, `archive`, `board`, `rules`, `admin`. `openId` apre un singolo quiz |
 | Player | `play()` card dei quiz attivi · `puzzle()` quiz in corso e pagina finale · `archive()` · `board()` · `rules()` |
-| Admin | `admin()` schede Film / + Nuovo · `filmList()` lista e azioni · `editor()` indizi e programmazione · `newFilm()` ricerca TMDB e creazione · `attDetail()` tentativi per giocatore |
+| Admin | `admin()` schede Film / + Nuovo · `filmList()` lista e azioni · `editor()` indizi e programmazione · `newFilm()` ricerca TMDB e creazione · `attDetail()` tentativi per giocatore · `usersView()`, `userDetail()`, `userFilm()` vista Utenti |
 | Utilità | `filmCard()` scheda film · `ticket()` e `shade()` indizi con scala di blu · `attList()` tentativi · `toast()` · `confetti()` · `esc()` (escape HTML) · `fmt()` date |
 
 ## Database (`database/schema.sql`)
@@ -100,6 +101,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 | `tmdb_search / tmdb_preview / tmdb_frames / create_movie` | Ricerca, anteprima, fotogrammi candidati e creazione del quiz (solo admin) |
 | `tmdb_suggest(testo)` | Suggerimenti per i player mentre scrivono |
 | `admin_reset / admin_accept` | Azzera tentativi e resa di un giocatore; accetta una risposta come corretta |
+| `admin_users()` | Elenco utenti con email e date da `auth.users` (solo admin) |
 | `ping()` | Piccola lettura per tenere attivo il progetto |
 | vista `leaderboard` | Somma dei punti per utente |
 
@@ -120,7 +122,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 4. Registrati e diventa admin: `update profiles set role='admin' where id=(select id from auth.users where email='tua@email.it');`
 5. Facoltativo: segreti GitHub `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_DB_URL` (Session pooler), `BACKUP_PASSPHRASE` per ping e backup.
 
-Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine) → v7 (fotogrammi negli indizi) → v8 (resa sempre disponibile), più l'aggiornamento dei nomi romanizzati.
+Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine) → v7 (fotogrammi negli indizi) → v8 (resa sempre disponibile) → v9 (vista Utenti), più l'aggiornamento dei nomi romanizzati.
 
 ## Limiti noti
 
