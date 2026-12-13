@@ -270,7 +270,7 @@ async function puzzle(v, id, note = '', fresh = true) {
     ${attList(p.attempts, p.max_attempts, fresh)}
     ${note}
     ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}
-    ${p.status === 'active' && p.attempts.length >= 5 ? `<button class="btn give" id="giveup">Mi arrendo: mostrami la soluzione</button>` : ''}`;
+    ${p.status === 'active' ? `<button class="btn give" id="giveup">Mi arrendo: mostrami la soluzione</button>` : ''}`;
   wire();
   const gu = document.getElementById('giveup');
   if (gu) {
@@ -404,7 +404,7 @@ function rules(v) {
     <li>All'inizio vedi un solo indizio, il più vago.</li>
     <li>Ogni risposta sbagliata sblocca un indizio più chiaro. Dal 6° indizio compaiono dei fotogrammi del film: toccali per ingrandirli.</li>
     <li>I tentativi sono limitati (di solito 10) e li conta il ciak in alto.</li>
-    <li>Dopo 5 tentativi sbagliati puoi arrenderti: vedi subito la soluzione, ma quel film non ti dà punti.</li>
+    <li>Puoi arrenderti in qualsiasi momento: vedi subito la soluzione, ma quel film non ti dà punti.</li>
     <li>Quando indovini, finisci i tentativi o ti arrendi, si apre la scheda del film.</li></ol></div>
   <div class="card"><h2>Punti</h2><p>Meno indizi ti servono, più punti prendi.</p>
     ${pts.map((p, i) => `<div class="lb"><span>${i + 1}° tentativo</span><b class="pill">${p}</b></div>`).join('')}

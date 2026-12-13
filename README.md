@@ -10,7 +10,7 @@ App web statica, gratuita da ospitare: **GitHub Pages** (frontend) + **Supabase*
 - Registrazione aperta con codice di invito, accesso con email e password.
 - **Gioca**: card dei quiz attivi (numero, locandina nascosta fino a fine quiz, data e stato).
 - Un solo indizio all'inizio; ogni risposta sbagliata ne sblocca uno. Suggerimenti TMDB mentre si scrive la risposta.
-- **Mi arrendo** disponibile dopo 5 tentativi (nessun punto).
+- **Mi arrendo** disponibile in qualsiasi momento (nessun punto).
 - Dal 6° indizio compaiono fotogrammi del film (toccali per ingrandirli).
 - A fine quiz si apre la scheda del film (locandina, regia, cast, trama, note) e il percorso fatto.
 - **Archivio** a griglia, **Classifica** in diretta, **Regole** con il punteggio.
@@ -93,7 +93,7 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 | `set_movie_num` (trigger) | Assegna il numero progressivo al film |
 | `get_puzzle(id)` | Stato del quiz per l'utente: indizi sbloccati (errori + 1), tentativi, titolo e scheda solo a fine quiz, numero totale indizi |
 | `submit_guess(id, testo, tmdb_id)` | Verifica la risposta (per ID TMDB o per testo normalizzato con `norm()`), registra il tentativo, assegna i punti |
-| `give_up(id)` | Resa, solo dopo 5 tentativi |
+| `give_up(id)` | Resa in qualsiasi momento (nessun punto) |
 | `activate_due()` | Attiva i quiz programmati arrivati all'orario (chiamata dal sito) |
 | `archive_list()` | Archivio con locandine mostrate solo se il film è concluso per l'utente |
 | `tmdb_get / tmdb_movie / tmdb_latin` | Chiamate interne a TMDB: scheda, alias e nomi romanizzati |
@@ -120,12 +120,12 @@ File unico, JavaScript vanilla, nessuna dipendenza da installare (supabase-js e 
 4. Registrati e diventa admin: `update profiles set role='admin' where id=(select id from auth.users where email='tua@email.it');`
 5. Facoltativo: segreti GitHub `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_DB_URL` (Session pooler), `BACKUP_PASSPHRASE` per ping e backup.
 
-Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine) → v7 (fotogrammi negli indizi), più l'aggiornamento dei nomi romanizzati.
+Per un database già esistente, esegui in ordine le migrazioni mancanti: TMDB → v2 (numerazione, programmazione, suggerimenti) → v3 (scheda a fine quiz) → v4 (10 tentativi) → v5 (resa) → v6 (archivio con locandine) → v7 (fotogrammi negli indizi) → v8 (resa sempre disponibile), più l'aggiornamento dei nomi romanizzati.
 
 ## Limiti noti
 
 - Piano gratuito Supabase: pausa dopo circa una settimana senza attività (il ping lo evita) e nessun backup automatico (lo fa `backup.yml`; il backup non include gli account).
-- La resa è fissa a 5 tentativi; il punteggio non dipende dal tempo.
+- Il punteggio non dipende dal tempo.
 - La romanizzazione dei nomi dipende dai nomi alternativi presenti su TMDB.
 
 ## Crediti
