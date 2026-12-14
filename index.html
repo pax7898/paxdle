@@ -185,6 +185,13 @@ label{font-weight:700;font-size:.9rem}
 .rk.g2{background:#EEF1F4;border-color:#6B7580;box-shadow:4px 4px 0 #6B7580}
 .rk.g3{background:#F8E3D0;border-color:#7A4418;box-shadow:4px 4px 0 #7A4418}
 .rk.g1 .bar i{background:#F5B800}.rk.g2 .bar i{background:#9AA5B1}.rk.g3 .bar i{background:#D98B4B}
+.acts3{display:flex;flex-direction:column;gap:.6rem}
+.acts3 .btn{width:100%;padding:.85rem 1rem;border-color:var(--ink)}
+.bt-go{background:var(--pink);color:#fff;box-shadow:4px 4px 0 var(--ink)}
+.bt-skip{background:var(--blue);color:#fff;box-shadow:4px 4px 0 var(--ink)}
+.bt-give{background:var(--ink);color:var(--bg);box-shadow:4px 4px 0 var(--pink)}
+.bt-give.armed{background:var(--pink);color:#fff;box-shadow:4px 4px 0 var(--ink)}
+.as.sk{background:var(--blue)}
 </style>
 </head>
 <body>
@@ -308,13 +315,12 @@ async function puzzle(v, id, note = '', fresh = true) {
     wire();
     return;
   }
-  const locked = Math.max(0, Math.min(p.total, p.max_attempts) - p.clues.length);
+  const locked = Math.max(0, Math.min(p.total, p.max_attempts) - p.clues.length), canSkip = locked > 0 && p.attempts.length + 1 < p.max_attempts;
   v.innerHTML = `<button class="btn ghost" id="back" style="margin-bottom:1rem">← Indietro</button><h2 class="pg">Che film è?</h2>${clap}
     ${p.clues.map((c, i) => ticket(c, i, fresh ? 'st' : i === p.clues.length - 1 ? 'new' : '', n)).join('')}
     ${locked ? `<div class="tk lock"><div class="num">${LOCK}</div><div class="tx">Gli altri indizi si sbloccano al prossimo errore</div></div>` : ''}
     ${note}
-    ${p.status === 'active' ? `<div style="margin-top:1rem"><div class="row"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><button class="btn" id="send">Prova</button></div><div id="sg"></div></div>` : ''}
-    ${p.status === 'active' ? `<button class="btn give" id="giveup">Mi arrendo: mostrami la soluzione</button>` : ''}
+    ${p.status === 'active' ? `<div style="margin-top:1rem"><input id="g" placeholder="Titolo del film" aria-label="Titolo del film" autocomplete="off"><div id="sg"></div><div class="acts3"><button class="btn bt-go" id="send">Prova</button>${canSkip ? '<button class="btn bt-skip" id="skip">Salta indizio</button>' : ''}<button class="btn bt-give" id="giveup">Mi arrendo: mostrami la soluzione</button></div></div>` : ''}
     ${attList(p.attempts, p.max_attempts, fresh)}`;
   wire();
   const gu = document.getElementById('giveup');
@@ -327,6 +333,13 @@ async function puzzle(v, id, note = '', fresh = true) {
       puzzle(v, id, '', false);
     };
   }
+  const sk = document.getElementById('skip');
+  if (sk) sk.onclick = async () => {
+    sk.disabled = true; sk.textContent = 'Sblocco…';
+    const { error: e } = await sb.rpc('skip_clue', { p_movie_id: id });
+    if (e) { toast(e.message); sk.disabled = false; sk.textContent = 'Salta indizio'; return; }
+    puzzle(v, id, '', false);
+  };
   const send = document.getElementById('send'), g = document.getElementById('g'), sg = document.getElementById('sg');
   if (send) {
     let picked = null, timer;
@@ -474,7 +487,7 @@ function rules(v) {
   <div class="card"><h2>Come si gioca</h2><ol>
     <li>Ogni quiz è un film che Pasquale ha visto nei giorni scorsi: devi indovinarlo.</li>
     <li>All'inizio vedi un solo indizio, il più vago.</li>
-    <li>Ogni risposta sbagliata sblocca un indizio più chiaro. Dal 6° indizio compaiono dei fotogrammi del film: toccali per ingrandirli.</li>
+    <li>Ogni risposta sbagliata sblocca un indizio più chiaro. Con <b>Salta indizio</b> lo sblocchi senza rispondere, ma conta come un tentativo. Dal 6° indizio compaiono dei fotogrammi del film: toccali per ingrandirli.</li>
     <li>I tentativi sono limitati (di solito 10) e li conta il ciak in alto.</li>
     <li>Puoi arrenderti in qualsiasi momento: vedi subito la soluzione, ma quel film non ti dà punti.</li>
     <li>Quando indovini, finisci i tentativi o ti arrendi, si apre la scheda del film.</li></ol></div>
@@ -488,7 +501,7 @@ function rules(v) {
   <div class="card"><h2>Classifica</h2><p>Somma i punti di tutti i film indovinati. Quando un quiz viene chiuso non si può più giocare, ma la soluzione e la scheda diventano visibili.</p></div>`;
 }
 
-const attList = (list, max, fresh) => list.length ? `<div class="att"><b class="at-h">I tuoi tentativi <span class="muted">${list.length} di ${max}</span></b>${list.map((a, i) => `<div class="ar ${!fresh && i === list.length - 1 ? 'new' : ''}"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}</span><span class="as ${a.ok ? 'ok' : 'ko'}" role="img" aria-label="${a.ok ? 'Corretto' : 'Sbagliato'}">${a.ok ? '✓' : '✗'}</span></div>`).join('')}</div>` : '';
+const attList = (list, max, fresh) => list.length ? `<div class="att"><b class="at-h">I tuoi tentativi <span class="muted">${list.length} di ${max}</span></b>${list.map((a, i) => `<div class="ar ${!fresh && i === list.length - 1 ? 'new' : ''}"><span class="an">${i + 1}</span><span class="atx ${a.skipped ? 'muted' : ''}">${esc(a.guess)}</span><span class="as ${a.ok ? 'ok' : a.skipped ? 'sk' : 'ko'}" role="img" aria-label="${a.ok ? 'Corretto' : a.skipped ? 'Saltato' : 'Sbagliato'}">${a.ok ? '✓' : a.skipped ? '»' : '✗'}</span></div>`).join('')}</div>` : '';
 const ST = { draft: 'Bozza', scheduled: 'Programmato', active: 'In corso', closed: 'Chiuso' }, hidden = new Set();
 let atab = 'film', afilter = 'all', afq = '', editId = null, attId = null, uid = null, uMid = null;
 const reload = () => admin(document.getElementById('view'));
@@ -632,13 +645,13 @@ async function userDetail(h, id) {
 async function userFilm(h, id, mid) {
   const [{ data: m }, { data: at }, { data: pr }, { data: sv }, { data: gv }] = await Promise.all([
     sb.from('movies').select('num,movie_answers(title)').eq('id', mid).single(),
-    sb.from('attempts').select('id,guess,is_correct,created_at').eq('movie_id', mid).eq('user_id', id).order('id'),
+    sb.from('attempts').select('id,guess,is_correct,skipped,created_at').eq('movie_id', mid).eq('user_id', id).order('id'),
     sb.from('profiles').select('name').eq('id', id).single(),
     sb.from('solves').select('points').eq('movie_id', mid).eq('user_id', id),
     sb.from('giveups').select('user_id').eq('movie_id', mid).eq('user_id', id)]);
   h.innerHTML = `<button class="btn ghost" id="bk">← ${esc(pr?.name)}</button><h2 style="margin:1rem 0 .4rem">Film ${m.num}: ${esc(m.movie_answers?.title)}</h2>
     <p>${sv?.length ? `<span class="chip s-ok">Indovinato · ${sv[0].points} punti</span>` : ''} ${gv?.length ? '<span class="chip s-end">Arreso</span>' : ''}</p>
-    <div class="att"><b class="at-h"><span>Tentativi</span><button class="chip" id="rs">Azzera tentativi</button></b>${(at || []).map((a, i) => `<div class="ar"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}<br><small class="muted">${dt(a.created_at)}</small></span>${a.is_correct ? '' : `<button class="chip" data-ok="${a.id}">Accetta</button>`}<span class="as ${a.is_correct ? 'ok' : 'ko'}" role="img" aria-label="${a.is_correct ? 'Corretto' : 'Sbagliato'}">${a.is_correct ? '✓' : '✗'}</span></div>`).join('') || '<p class="muted">Nessun tentativo (solo resa).</p>'}</div>`;
+    <div class="att"><b class="at-h"><span>Tentativi</span><button class="chip" id="rs">Azzera tentativi</button></b>${(at || []).map((a, i) => `<div class="ar"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}<br><small class="muted">${dt(a.created_at)}</small></span>${a.is_correct || a.skipped ? '' : `<button class="chip" data-ok="${a.id}">Accetta</button>`}<span class="as ${a.is_correct ? 'ok' : 'ko'}" role="img" aria-label="${a.is_correct ? 'Corretto' : 'Sbagliato'}">${a.is_correct ? '✓' : '✗'}</span></div>`).join('') || '<p class="muted">Nessun tentativo (solo resa).</p>'}</div>`;
   document.getElementById('bk').onclick = () => { uMid = null; reload(); };
   document.getElementById('rs').onclick = async () => { await sb.rpc('admin_reset', { p_movie_id: mid, p_user_id: id }); toast('Tentativi azzerati'); uMid = null; reload(); };
   h.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { await sb.rpc('admin_accept', { p_attempt_id: +b.dataset.ok }); toast('Risposta accettata'); userFilm(h, id, mid); });
@@ -647,12 +660,12 @@ async function userFilm(h, id, mid) {
 async function attDetail(h, mid) {
   const [{ data: m }, { data: at }, { data: gv }] = await Promise.all([
     sb.from('movies').select('num,movie_answers(title)').eq('id', mid).single(),
-    sb.from('attempts').select('id,user_id,guess,is_correct,created_at,profiles(name)').eq('movie_id', mid).order('id'),
+    sb.from('attempts').select('id,user_id,guess,is_correct,skipped,created_at,profiles(name)').eq('movie_id', mid).order('id'),
     sb.from('giveups').select('user_id').eq('movie_id', mid)]);
   const by = {}; (at || []).forEach(a => (by[a.user_id] ||= { name: a.profiles?.name, list: [] }).list.push(a));
   const when = d => new Date(d).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
   h.innerHTML = `<button class="btn ghost" id="bk">← Film</button><h2 style="margin:1rem 0 .4rem">Film ${m.num}: ${esc(m.movie_answers?.title)}</h2>` +
-    (Object.entries(by).sort((x, y) => y[1].list[y[1].list.length - 1].id - x[1].list[x[1].list.length - 1].id).map(([u, g]) => `<div class="att"><b class="at-h"><span>${esc(g.name)} ${(gv || []).some(x => x.user_id === u) ? '<span class="chip s-end">Arreso</span>' : ''}</span><button class="chip" data-r="${u}">Azzera tentativi</button></b>${g.list.map((a, i) => [a, i]).reverse().map(([a, i]) => `<div class="ar"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}<br><small class="muted">${when(a.created_at)}</small></span>${a.is_correct ? '' : `<button class="chip" data-ok="${a.id}">Accetta</button>`}<span class="as ${a.is_correct ? 'ok' : 'ko'}" role="img" aria-label="${a.is_correct ? 'Corretto' : 'Sbagliato'}">${a.is_correct ? '✓' : '✗'}</span></div>`).join('')}</div>`).join('') || '<p class="muted">Nessun tentativo per questo film.</p>');
+    (Object.entries(by).sort((x, y) => y[1].list[y[1].list.length - 1].id - x[1].list[x[1].list.length - 1].id).map(([u, g]) => `<div class="att"><b class="at-h"><span>${esc(g.name)} ${(gv || []).some(x => x.user_id === u) ? '<span class="chip s-end">Arreso</span>' : ''}</span><button class="chip" data-r="${u}">Azzera tentativi</button></b>${g.list.map((a, i) => [a, i]).reverse().map(([a, i]) => `<div class="ar"><span class="an">${i + 1}</span><span class="atx">${esc(a.guess)}<br><small class="muted">${when(a.created_at)}</small></span>${a.is_correct || a.skipped ? '' : `<button class="chip" data-ok="${a.id}">Accetta</button>`}<span class="as ${a.is_correct ? 'ok' : 'ko'}" role="img" aria-label="${a.is_correct ? 'Corretto' : 'Sbagliato'}">${a.is_correct ? '✓' : '✗'}</span></div>`).join('')}</div>`).join('') || '<p class="muted">Nessun tentativo per questo film.</p>');
   document.getElementById('bk').onclick = () => { attId = null; reload(); };
   h.querySelectorAll('[data-r]').forEach(b => b.onclick = async () => { await sb.rpc('admin_reset', { p_movie_id: mid, p_user_id: b.dataset.r }); toast('Tentativi azzerati'); attDetail(h, mid); });
   h.querySelectorAll('[data-ok]').forEach(b => b.onclick = async () => { await sb.rpc('admin_accept', { p_attempt_id: +b.dataset.ok }); toast('Risposta accettata'); attDetail(h, mid); });
