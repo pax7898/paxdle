@@ -79,7 +79,7 @@ begin
   return jsonb_build_object('id',m.id,'status',m.status,'max_attempts',m.max_attempts,
     'solved',s.movie_id is not null,'points',s.points,'finished',fin,'admin',is_admin(),'gave_up',exists(select 1 from giveups where movie_id=m.id and user_id=auth.uid()),
     'total',(select count(*) from movie_clues where movie_id=m.id),'clues',(select coalesce(jsonb_agg(jsonb_build_object('kind',c.kind,'content',c.content) order by c.position),'[]') from movie_clues c where c.movie_id=m.id and (fin or c.position<=n+1)),
-    'attempts',(select coalesce(jsonb_agg(jsonb_build_object('guess',a.guess,'ok',a.is_correct) order by a.id),'[]') from attempts a where a.movie_id=m.id and a.user_id=auth.uid()),
+    'attempts',(select coalesce(jsonb_agg(jsonb_build_object('guess',a.guess,'ok',a.is_correct,'skipped',a.skipped) order by a.id),'[]') from attempts a where a.movie_id=m.id and a.user_id=auth.uid()),
     'title',case when fin then (select title from movie_answers where movie_id=m.id) end,
     'details',case when fin then (select to_jsonb(d) from movie_details d where d.movie_id=m.id) end);
 end $$;
@@ -248,7 +248,7 @@ begin
   return jsonb_build_object('id',m.id,'num',m.num,'created',m.created_at,'status',m.status,'max_attempts',m.max_attempts,
     'solved',s.movie_id is not null,'points',s.points,'finished',fin,'admin',is_admin(),'gave_up',exists(select 1 from giveups where movie_id=m.id and user_id=auth.uid()),
     'total',(select count(*) from movie_clues where movie_id=m.id),'clues',(select coalesce(jsonb_agg(jsonb_build_object('kind',c.kind,'content',c.content) order by c.position),'[]') from movie_clues c where c.movie_id=m.id and (fin or c.position<=n+1)),
-    'attempts',(select coalesce(jsonb_agg(jsonb_build_object('guess',a.guess,'ok',a.is_correct) order by a.id),'[]') from attempts a where a.movie_id=m.id and a.user_id=auth.uid()),
+    'attempts',(select coalesce(jsonb_agg(jsonb_build_object('guess',a.guess,'ok',a.is_correct,'skipped',a.skipped) order by a.id),'[]') from attempts a where a.movie_id=m.id and a.user_id=auth.uid()),
     'title',case when fin then (select title from movie_answers where movie_id=m.id) end,
     'details',case when fin then (select to_jsonb(d) from movie_details d where d.movie_id=m.id) end);
 end $$;
@@ -278,7 +278,6 @@ begin
   if auth.uid() is null or length(btrim(p_query))<3 then return '[]'::jsonb; end if;
   d := tmdb_get('/search/movie?language=it-IT&include_adult=false&query='||extensions.urlencode(p_query::varchar));
   return coalesce((select jsonb_agg(jsonb_build_object('id',(r.v->>'id')::int,'title',r.v->>'title','original_title',r.v->>'original_title',
-      'year',nullif(left(coalesce(r.v->>'release_date',''),4),''),
       'poster',case when r.v->>'poster_path' is not null then 'https://image.tmdb.org/t/p/w185'||(r.v->>'poster_path') end))
     from (select e.v from jsonb_array_elements(coalesce(d->'results','[]'::jsonb)) as e(v) limit 6) r), '[]'::jsonb);
 end $$;
@@ -297,6 +296,7 @@ begin
   if not is_admin() then raise exception 'Solo admin'; end if;
   select * into a from attempts where id=p_attempt_id;
   if not found then raise exception 'Tentativo non trovato'; end if;
+  if a.skipped then raise exception 'Un indizio saltato non può essere accettato'; end if;
   select count(*) into n from attempts where movie_id=a.movie_id and user_id=a.user_id and id<a.id;
   update attempts set is_correct=true where id=a.id;
   insert into solves(movie_id,user_id,attempts_used,points) values(a.movie_id,a.user_id,n+1,greatest(100-20*n,20)) on conflict do nothing;
@@ -367,7 +367,7 @@ create or replace function admin_users() returns jsonb language plpgsql security
 begin
   if not is_admin() then raise exception 'Solo admin'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object(
-      'id',p.id,'name',p.name,'role',p.role,'email',u.email,'created_at',u.created_at,'last_sign_in',u.last_sign_in_at,
+      'id',p.id,'name',p.name,'role',p.role,'created_at',u.created_at,'last_sign_in',u.last_sign_in_at,
       'points',coalesce((select sum(s.points) from public.solves s where s.user_id=p.id),0),
       'solved',(select count(*) from public.solves s where s.user_id=p.id),
       'attempts',(select count(*) from public.attempts a where a.user_id=p.id)) order by u.created_at desc)
@@ -395,8 +395,81 @@ begin
 end $$;
 grant execute on function admin_set_role(uuid, text), admin_delete_user(uuid) to authenticated;
 
+-- AGGIORNAMENTO v12: pulsante "Salta indizio" (conta come un tentativo)
+alter table attempts add column if not exists skipped boolean not null default false;
+
+create or replace function skip_clue(p_movie_id bigint) returns void language plpgsql security definer set search_path=public as $$
+declare m movies; n int; tot int;
+begin
+  select * into m from movies where id=p_movie_id and status='active';
+  if not found then raise exception 'Quiz non attivo'; end if;
+  if exists(select 1 from solves where movie_id=m.id and user_id=auth.uid()) then raise exception 'Hai già indovinato'; end if;
+  if exists(select 1 from giveups where movie_id=m.id and user_id=auth.uid()) then raise exception 'Ti sei arreso su questo quiz'; end if;
+  select count(*) into n from attempts where movie_id=m.id and user_id=auth.uid();
+  select count(*) into tot from movie_clues where movie_id=m.id;
+  if n + 1 >= m.max_attempts then raise exception 'Ultimo tentativo: non puoi saltare'; end if;
+  if n + 1 >= tot then raise exception 'Non ci sono altri indizi da sbloccare'; end if;
+  insert into attempts(movie_id,user_id,guess,is_correct,skipped) values(m.id,auth.uid(),'Saltato',false,true);
+end $$;
+grant execute on function skip_clue(bigint) to authenticated;
+
+-- AGGIORNAMENTO v13: accesso con nome utente e codice di invito (nessuna email).
+-- Supabase Auth richiede comunque un identificativo interno: lo ricaviamo dal nome (nome@paxdle.invalid).
+-- Non è un indirizzo reale, non riceve posta e l'app non lo mostra né lo usa per riconoscere le persone (l'ID è l'UUID).
+create or replace function login_key(p_name text) returns text language sql stable security definer set search_path=public,extensions as
+$$ select norm(p_name) || '@paxdle.invalid' $$;
+
+create or replace function register(p_name text, p_password text, p_code text) returns void language plpgsql security definer set search_path=public,extensions,auth as $$
+declare v_name text := btrim(coalesce(p_name,'')); v_key text; v_id uuid := gen_random_uuid();
+begin
+  if length(v_name) < 3 or length(v_name) > 24 then raise exception 'Il nome utente deve avere da 3 a 24 caratteri'; end if;
+  if length(norm(v_name)) < 3 then raise exception 'Il nome utente deve contenere almeno 3 lettere o numeri'; end if;
+  if length(coalesce(p_password,'')) < 6 then raise exception 'La password deve avere almeno 6 caratteri'; end if;
+  if lower(btrim(coalesce(p_code,''))) <> lower((select value from public.app_settings where key='invite_code')) then raise exception 'Codice di invito non valido'; end if;
+  v_key := norm(v_name) || '@paxdle.invalid';
+  if exists(select 1 from auth.users where email = v_key) then raise exception 'Nome utente già in uso'; end if;
+  insert into auth.users (instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at,
+      confirmation_token,recovery_token,email_change_token_new,email_change,email_change_token_current,phone_change,phone_change_token,reauthentication_token)
+  values ('00000000-0000-0000-0000-000000000000',v_id,'authenticated','authenticated',v_key,crypt(p_password,gen_salt('bf')),now(),
+      '{"provider":"email","providers":["email"]}'::jsonb,jsonb_build_object('name',v_name,'invite_code',btrim(p_code)),now(),now(),'','','','','','','','');
+  insert into auth.identities (id,user_id,provider_id,identity_data,provider,last_sign_in_at,created_at,updated_at)
+  values (gen_random_uuid(),v_id,v_id::text,jsonb_build_object('sub',v_id::text,'email',v_key,'email_verified',true),'email',now(),now(),now());
+end $$;
+
+-- L'admin può reimpostare la password di un utente (non esiste il recupero via email)
+create or replace function admin_set_password(p_user uuid, p_password text) returns void language plpgsql security definer set search_path=public,extensions,auth as $$
+begin
+  if not is_admin() then raise exception 'Solo admin'; end if;
+  if length(coalesce(p_password,'')) < 6 then raise exception 'La password deve avere almeno 6 caratteri'; end if;
+  update auth.users set encrypted_password = crypt(p_password, gen_salt('bf')), updated_at = now() where id = p_user;
+  if not found then raise exception 'Utente non trovato'; end if;
+end $$;
+
+grant execute on function login_key(text), register(text, text, text) to anon, authenticated;
+grant execute on function admin_set_password(uuid, text) to authenticated;
+
+-- Elenco utenti senza email e suggerimenti senza anno
+create or replace function admin_users() returns jsonb language plpgsql security definer set search_path=public,auth as $$
+begin
+  if not is_admin() then raise exception 'Solo admin'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object(
+      'id',p.id,'name',p.name,'role',p.role,'created_at',u.created_at,'last_sign_in',u.last_sign_in_at,
+      'points',coalesce((select sum(s.points) from public.solves s where s.user_id=p.id),0),
+      'solved',(select count(*) from public.solves s where s.user_id=p.id),
+      'attempts',(select count(*) from public.attempts a where a.user_id=p.id)) order by u.created_at desc)
+    from public.profiles p join auth.users u on u.id=p.id), '[]'::jsonb);
+end $$;
+create or replace function tmdb_suggest(p_query text) returns jsonb language plpgsql security definer set search_path=public,extensions as $$
+declare d jsonb;
+begin
+  if auth.uid() is null or length(btrim(p_query))<3 then return '[]'::jsonb; end if;
+  d := tmdb_get('/search/movie?language=it-IT&include_adult=false&query='||extensions.urlencode(p_query::varchar));
+  return coalesce((select jsonb_agg(jsonb_build_object('id',(r.v->>'id')::int,'title',r.v->>'title','original_title',r.v->>'original_title',
+      'poster',case when r.v->>'poster_path' is not null then 'https://image.tmdb.org/t/p/w185'||(r.v->>'poster_path') end))
+    from (select e.v from jsonb_array_elements(coalesce(d->'results','[]'::jsonb)) as e(v) limit 6) r), '[]'::jsonb);
+end $$;
+
 -- Dopo la tua registrazione, rendi te stesso admin:
--- update profiles set role='admin' where id=(select id from auth.users where email='tua@email.it');
+-- update profiles set role='admin' where norm(name)=norm('IlTuoNomeUtente');
 -- Per cambiare il codice in seguito:
 -- update app_settings set value='nuovo-codice' where key='invite_code';
-\
