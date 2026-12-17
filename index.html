@@ -281,7 +281,7 @@ function render() {
   app.innerHTML = marq() + '<div id="view"></div>';
   const nv = document.getElementById('nav'); nv.hidden = false; nv.innerHTML = `${t('play','Gioca')}${t('archive','Archivio')}${t('board','Classifica')}${t('rules','Regole')}${me.role === 'admin' ? t('admin','Admin') : ''}<span class="sp"></span><button id="out">Esci</button>`;
   document.getElementById('scroll').scrollTop = 0;
-  nv.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; openId = null; render(); });
+  nv.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; openId = null; pgPlay = 10; pgArch = 10; render(); });
   document.getElementById('out').onclick = () => sb.auth.signOut();
   const v = document.getElementById('view');
   if (openId) return puzzle(v, openId);
@@ -304,11 +304,18 @@ async function play(v) {
     if (n >= m.max_attempts || (gv || []).some(x => x.movie_id === m.id)) return ['Finito', 's-end'];
     return n ? [`In corso ${n}/${m.max_attempts}`, 's-go'] : ['Da giocare', ''];
   };
-  v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p><div class="grid">${ms.map(m => {
-    const [s, c] = state(m), p = (ar || []).find(x => x.id === m.id)?.poster;
-    return `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}, ${s}"><b>Film ${m.num}</b>${p ? `<img src="${esc(p)}" alt="" loading="lazy">` : '<div class="ph">?</div>'}<span class="muted sm">${fmt(m.created_at)}</span><span class="chip ${c}">${s}</span></div>`;
-  }).join('')}</div>`;
-  v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
+  v.innerHTML = `<h2 class="pg">Scegli un film</h2><p class="muted">Quiz attivi: ${ms.length}. Gioca quello che vuoi.</p><div class="grid" id="gl"></div><div id="gm"></div>`;
+  const draw = () => {
+    const gl = document.getElementById('gl');
+    gl.innerHTML = ms.slice(0, pgPlay).map(m => {
+      const [s, c] = state(m), p = (ar || []).find(x => x.id === m.id)?.poster;
+      return `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}, ${s}"><b>Film ${m.num}</b>${p ? `<img src="${esc(p)}" alt="" loading="lazy">` : '<div class="ph">?</div>'}<span class="muted sm">${fmt(m.created_at)}</span><span class="chip ${c}">${s}</span></div>`;
+    }).join('');
+    gl.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
+    document.getElementById('gm').innerHTML = moreBtn(ms.length, pgPlay);
+    const mo = document.getElementById('more'); if (mo) mo.onclick = () => { pgPlay += 10; draw(); };
+  };
+  draw();
 }
 
 function filmCard(d, title, extra = '') {
@@ -399,8 +406,15 @@ async function archive(v) {
   const { data: ms, error } = await posters();
   if (error) return v.innerHTML = `<div class="msg bad">${esc(error.message)}</div>`;
   if (!ms?.length) return v.innerHTML = `<h2 class="pg">Archivio vuoto</h2><p class="muted">I film già giocati compariranno qui.</p>`;
-  v.innerHTML = `<h2 class="pg">Archivio</h2><div class="grid">${ms.map(m => `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}"><b>Film ${m.num}</b>${m.poster ? `<img src="${esc(m.poster)}" alt="Locandina del film ${m.num}" loading="lazy">` : '<div class="ph">?</div>'}</div>`).join('')}</div>`;
-  v.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
+  v.innerHTML = `<h2 class="pg">Archivio</h2><div class="grid" id="al"></div><div id="am"></div>`;
+  const draw = () => {
+    const al = document.getElementById('al');
+    al.innerHTML = ms.slice(0, pgArch).map(m => `<div class="fc" tabindex="0" role="button" data-id="${m.id}" aria-label="Film ${m.num}"><b>Film ${m.num}</b>${m.poster ? `<img src="${esc(m.poster)}" alt="Locandina del film ${m.num}" loading="lazy">` : '<div class="ph">?</div>'}</div>`).join('');
+    al.querySelectorAll('[data-id]').forEach(c => { c.onclick = () => { openId = +c.dataset.id; render(); }; c.onkeydown = e => { if (e.key === 'Enter') c.click(); }; });
+    document.getElementById('am').innerHTML = moreBtn(ms.length, pgArch);
+    const mo = document.getElementById('more'); if (mo) mo.onclick = () => { pgArch += 10; draw(); };
+  };
+  draw();
 }
 
 const MEDAL = { 1: ['#F5B800', '#9A6B00'], 2: ['#C9D1D9', '#6B7580'], 3: ['#D98B4B', '#7A4418'] };
@@ -528,10 +542,12 @@ function rules(v) {
 
 const attList = (list, max, fresh) => list.length ? `<div class="att"><b class="at-h">I tuoi tentativi <span class="muted">${list.length} di ${max}</span></b>${list.map((a, i) => `<div class="ar ${!fresh && i === list.length - 1 ? 'new' : ''}"><span class="an">${i + 1}</span><span class="atx ${a.skipped ? 'muted' : ''}">${esc(a.guess)}</span><span class="as ${a.ok ? 'ok' : a.skipped ? 'sk' : 'ko'}" role="img" aria-label="${a.ok ? 'Corretto' : a.skipped ? 'Saltato' : 'Sbagliato'}">${a.ok ? '✓' : a.skipped ? '»' : '✗'}</span></div>`).join('')}</div>` : '';
 const ST = { draft: 'Bozza', scheduled: 'Programmato', active: 'In corso', closed: 'Chiuso' }, hidden = new Set();
-let atab = 'film', afilter = 'all', afq = '', editId = null, attId = null, uid = null, uMid = null;
+let atab = 'film', afilter = 'all', afq = '', editId = null, attId = null, uid = null, uMid = null, ashown = 10;
 const reload = () => admin(document.getElementById('view'));
 const fmt = d => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
 const dt = d => d ? new Date(d).toLocaleString('it-IT', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const moreBtn = (total, shown) => total > shown ? '<button class="btn ghost" id="more" style="width:100%;margin-top:1rem">Carica altri film</button>' : '';
+let pgPlay = 10, pgArch = 10;
 const toLocal = d => { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
 function toast(msg, undo) {
   const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
@@ -545,7 +561,7 @@ function confetti() {
 async function admin(v) {
   const T = [['film', 'Film'], ['new', '+ Nuovo'], ['users', 'Utenti']];
   v.innerHTML = `<h2 class="pg">Admin</h2><div class="atabs">${T.map(([k, l]) => `<button class="btn ${atab === k ? '' : 'ghost'}" data-a="${k}">${l}</button>`).join('')}</div><div id="ad"></div>`;
-  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { atab = b.dataset.a; editId = null; attId = null; uid = null; uMid = null; reload(); });
+  v.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { atab = b.dataset.a; editId = null; attId = null; uid = null; uMid = null; ashown = 10; reload(); });
   const h = document.getElementById('ad');
   if (attId) return attDetail(h, attId);
   if (atab === 'users') return usersView(h);
@@ -565,7 +581,10 @@ async function filmList(h) {
     <div class="acts"><button class="btn ghost" data-e="${m.id}">Modifica</button><button class="btn ghost" data-s="${m.status === 'active' ? 'draft' : 'active'}" data-id="${m.id}">${m.status === 'active' ? 'Bozza' : 'Attiva'}</button><button class="btn ghost" data-s="closed" data-id="${m.id}" ${m.status === 'closed' ? 'disabled' : ''}>Concludi</button><button class="btn ghost del" data-d="${m.id}">Elimina</button><button class="btn ghost" data-t="${m.id}">Tentativi</button></div></div></div>`;
   const draw = () => {
     const fl = document.getElementById('fl'), q = afq.trim().toLowerCase();
-    fl.innerHTML = ms.filter(m => (afilter === 'all' || m.status === afilter) && (m.movie_answers?.title || '').toLowerCase().includes(q)).map(card).join('') || '<p class="muted">Nessun film in questa vista.</p>';
+    const list = ms.filter(m => (afilter === 'all' || m.status === afilter) && (m.movie_answers?.title || '').toLowerCase().includes(q));
+    fl.innerHTML = list.slice(0, ashown).map(card).join('') || '<p class="muted">Nessun film in questa vista.</p>';
+    fl.insertAdjacentHTML('beforeend', moreBtn(list.length, ashown));
+    const mo = fl.querySelector('#more'); if (mo) mo.onclick = () => { ashown += 10; draw(); };
     fl.querySelectorAll('[data-e]').forEach(b => b.onclick = () => { editId = +b.dataset.e; reload(); });
     fl.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { attId = +b.dataset.t; reload(); });
     fl.querySelectorAll('[data-s]').forEach(b => b.onclick = async () => { await sb.from('movies').update({ status: b.dataset.s, publish_at: null }).eq('id', b.dataset.id); filmList(h); });
@@ -575,8 +594,8 @@ async function filmList(h) {
       setTimeout(async () => { if (!undone) { await sb.from('movies').delete().eq('id', id); hidden.delete(id); } }, 6200);
     });
   };
-  h.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { afilter = b.dataset.k; filmList(h); });
-  document.getElementById('fq').oninput = e => { afq = e.target.value; draw(); };
+  h.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { afilter = b.dataset.k; ashown = 10; filmList(h); });
+  document.getElementById('fq').oninput = e => { afq = e.target.value; ashown = 10; draw(); };
   draw();
 }
 
